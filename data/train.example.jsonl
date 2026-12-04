@@ -1,0 +1,3 @@
+{"text":"### Pregunta\n¿Qué es una variable en Python?\n### Respuesta\nUna variable es un nombre que referencia un valor. Ejemplo: contador = 10."}
+{"text":"### Pregunta\n¿Cómo se define una función en Python?\n### Respuesta\nSe utiliza def seguido del nombre, parámetros y dos puntos. Ejemplo: def sumar(a, b): return a + b."}
+{"text":"### Pregunta\n¿Qué hace una condición if?\n### Respuesta\nPermite ejecutar un bloque cuando una expresión es verdadera."}
