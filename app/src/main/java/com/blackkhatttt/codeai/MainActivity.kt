@@ -44,7 +44,8 @@ class MainActivity : ComponentActivity() {
                 onImport = { importUris(it) },
                 onShare = { shareFile(it) },
                 onCopy = { copyFile(it) },
-                onOpen = { openEditor(it) }
+                onOpen = { openEditor(it) },
+                onChat = { startActivity(Intent(this, ChatActivity::class.java)) }
             )
         }
     }
@@ -91,9 +92,7 @@ class MainActivity : ComponentActivity() {
                 val displayName = queryDisplayName(uri) ?: "imported_file_${System.currentTimeMillis()}"
                 val safeName = displayName.replace(Regex("[^A-Za-z0-9._ -]"), "_")
                 val destination = uniqueFile(directory, safeName)
-                contentResolver.openInputStream(uri)?.use { input ->
-                    destination.outputStream().use { output -> input.copyTo(output) }
-                }
+                contentResolver.openInputStream(uri)?.use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
                 if (destination.exists()) imported++
             } catch (_: Exception) { }
         }
@@ -183,12 +182,12 @@ fun CodeAIApp(
     onImport: (List<Uri>) -> Unit,
     onShare: (ImportedFile) -> Unit,
     onCopy: (ImportedFile) -> Unit,
-    onOpen: (ImportedFile) -> Unit
+    onOpen: (ImportedFile) -> Unit,
+    onChat: () -> Unit
 ) {
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris -> if (uris.isNotEmpty()) onImport(uris) }
-
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) onImport(uris)
+    }
     MaterialTheme {
         Scaffold(topBar = {
             TopAppBar(title = {
@@ -203,10 +202,16 @@ fun CodeAIApp(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("codeAI Neural Assistant", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Abre tu chat local, importa un modelo ONNX y consulta código sin enviar tus archivos a una API externa.")
+                        Button(onClick = onChat, modifier = Modifier.fillMaxWidth()) {
+                            Text("Abrir codeAI Chat")
+                        }
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Intercambio de archivos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("Envía código desde ChatGPT, Claude, Gemini o tu administrador de archivos usando Compartir → codeAI.")
@@ -221,11 +226,7 @@ fun CodeAIApp(
                     Text("${files.size} archivo(s)", style = MaterialTheme.typography.labelMedium)
                 }
                 if (files.isEmpty()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.large
-                    ) {
+                    Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
                         Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.FileOpen, contentDescription = null)
                             Spacer(Modifier.height(8.dp))
