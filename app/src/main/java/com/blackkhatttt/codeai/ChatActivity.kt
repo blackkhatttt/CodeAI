@@ -108,6 +108,7 @@ private fun ChatScreen(
     var input by remember { mutableStateOf("") }
     var useProjectContext by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var showStudio by remember { mutableStateOf(false) }
 
     MaterialTheme {
         Scaffold(
@@ -123,7 +124,7 @@ private fun ChatScreen(
                         IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver") }
                     },
                     actions = {
-                        IconButton(onClick = onChooseModel) { Icon(Icons.Default.Tune, contentDescription = "AI Studio: importar modelo") }
+                        IconButton(onClick = { showStudio = true }) { Icon(Icons.Default.Tune, contentDescription = "Abrir AI Studio") }
                     }
                 )
             },
@@ -133,7 +134,7 @@ private fun ChatScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Usar archivos adjuntos como contexto", style = MaterialTheme.typography.labelLarge)
+                            Text("Incluir archivo adjunto en el contexto", style = MaterialTheme.typography.labelLarge)
                             Spacer(Modifier.weight(1f))
                             Switch(checked = useProjectContext, onCheckedChange = { useProjectContext = it })
                         }
@@ -180,6 +181,28 @@ private fun ChatScreen(
                     if (busy) item { Text("codeAI está generando…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
+        }
+        if (showStudio) {
+            AlertDialog(
+                onDismissRequest = { showStudio = false },
+                title = { Text("AI Studio") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Modelo actual: " + (modelName ?: "Ninguno"))
+                        Text("Importa un archivo ONNX exportado desde el Neural Core de codeAI.")
+                        Text("El entrenamiento se realiza en PC con PyTorch. Después exporta el checkpoint a ONNX y transfiérelo al dispositivo.")
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        showStudio = false
+                        onChooseModel()
+                    }) { Text("Importar modelo ONNX") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showStudio = false }) { Text("Cerrar") }
+                }
+            )
         }
     }
 }
