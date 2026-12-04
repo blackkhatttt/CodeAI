@@ -20,6 +20,26 @@ Crea un archivo .jsonl dentro del repositorio, por ejemplo data/train.jsonl. Una
 
 No incluyas contraseñas, tokens, claves privadas, datos personales ni código que no tengas permiso para usar. En un repositorio público, los datasets y artefactos que publiques pueden ser visibles para otras personas.
 
+## Publicar y descargar el modelo ONNX en GitHub Releases
+
+El workflow **Train and publish codeAI ONNX model** entrena el modelo y publica una GitHub Release con estos archivos:
+
+- `codeai-small.onnx`: modelo para ejecutar en codeAI Android.
+- `codeai-small.pt`: checkpoint PyTorch para continuar entrenando.
+- `codeai-model.json`: metadatos, configuración y SHA-256.
+- `codeai-small.onnx.sha256`: checksum del modelo.
+
+Pasos:
+
+1. Añade un dataset propio y revisado en `data/train.jsonl` (una entrada JSON por línea).
+2. Abre **Actions → Train and publish codeAI ONNX model → Run workflow**.
+3. Elige dataset, épocas, batch size, learning rate y un tag de release único.
+4. Espera a que termine el entrenamiento, la exportación y la prueba de inferencia ONNX Runtime.
+5. Abre **Releases** en GitHub y descarga `codeai-small.onnx`.
+6. En Android, abre codeAI Chat → AI Studio → Importar modelo ONNX.
+
+El workflow no publica un modelo aleatorio ni usa el pequeño dataset de ejemplo por defecto: exige que exista el dataset indicado. La calidad del modelo dependerá de la cantidad, calidad y permisos de los datos. El runner estándar usa CPU; GitHub no garantiza GPU.
+
 ## Entrenar con GitHub Actions
 
 1. Sube el dataset JSONL al repositorio (por ejemplo, data/train.jsonl).
