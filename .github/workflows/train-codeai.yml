@@ -1,0 +1,91 @@
+name: Train codeAI Neural Core
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset_path:
+        description: "Ruta a un JSONL del repositorio"
+        required: true
+        default: "data/train.example.jsonl"
+        type: string
+      epochs:
+        description: "Número de épocas"
+        required: true
+        default: "3"
+        type: string
+      batch_size:
+        description: "Tamaño de lote"
+        required: true
+        default: "2"
+        type: string
+      learning_rate:
+        description: "Learning rate"
+        required: true
+        default: "0.0003"
+        type: string
+      max_seq_len:
+        description: "Longitud máxima de secuencia"
+        required: true
+        default: "128"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "onnx>=1.16.0"
+      - name: Validate dataset and parameters
+        env:
+          DATASET_PATH: ${{ inputs.dataset_path }}
+          EPOCHS: ${{ inputs.epochs }}
+          BATCH_SIZE: ${{ inputs.batch_size }}
+          LEARNING_RATE: ${{ inputs.learning_rate }}
+          MAX_SEQ_LEN: ${{ inputs.max_seq_len }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          dataset = Path(os.environ["DATASET_PATH"])
+          if not dataset.is_file() or dataset.suffix.lower() != ".jsonl":
+              raise SystemExit("dataset_path debe apuntar a un archivo .jsonl existente")
+          for key in ("EPOCHS", "BATCH_SIZE", "MAX_SEQ_LEN"):
+              if int(os.environ[key]) < 1:
+                  raise SystemExit(f"{key} debe ser positivo")
+          if float(os.environ["LEARNING_RATE"]) <= 0:
+              raise SystemExit("LEARNING_RATE debe ser positivo")
+          print(f"Dataset: {dataset} ({dataset.stat().st_size} bytes)")
+          PY
+      - name: Train model
+        run: |
+          python -m ai_core.train \
+            --data "${{ inputs.dataset_path }}" \
+            --out models/codeai-github.pt \
+            --epochs "${{ inputs.epochs }}" \
+            --batch-size "${{ inputs.batch_size }}" \
+            --lr "${{ inputs.learning_rate }}" \
+            --max-seq-len "${{ inputs.max_seq_len }}"
+      - name: Export ONNX model
+        run: |
+          python -m ai_core.export_onnx --checkpoint models/codeai-github.pt --out models/codeai-github.onnx
+      - name: Upload trained models
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeai-trained-models-${{ github.run_number }}
+          path: |
+            models/codeai-github.pt
+            models/codeai-github.onnx
+          if-no-files-found: error
+          retention-days: 14
