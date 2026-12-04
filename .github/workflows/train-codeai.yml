@@ -58,9 +58,10 @@ jobs:
           python - <<'PY'
           import os
           from pathlib import Path
-          dataset = Path(os.environ["DATASET_PATH"])
-          if not dataset.is_file() or dataset.suffix.lower() != ".jsonl":
-              raise SystemExit("dataset_path debe apuntar a un archivo .jsonl existente")
+          root = Path.cwd().resolve()
+          dataset = (root / os.environ["DATASET_PATH"]).resolve()
+          if not dataset.is_relative_to(root) or not dataset.is_file() or dataset.suffix.lower() != ".jsonl":
+              raise SystemExit("dataset_path debe apuntar a un archivo .jsonl dentro del repositorio")
           for key in ("EPOCHS", "BATCH_SIZE", "MAX_SEQ_LEN"):
               if int(os.environ[key]) < 1:
                   raise SystemExit(f"{key} debe ser positivo")
@@ -69,14 +70,20 @@ jobs:
           print(f"Dataset: {dataset} ({dataset.stat().st_size} bytes)")
           PY
       - name: Train model
+        env:
+          DATASET_PATH: ${{ inputs.dataset_path }}
+          EPOCHS: ${{ inputs.epochs }}
+          BATCH_SIZE: ${{ inputs.batch_size }}
+          LEARNING_RATE: ${{ inputs.learning_rate }}
+          MAX_SEQ_LEN: ${{ inputs.max_seq_len }}
         run: |
           python -m ai_core.train \
-            --data "${{ inputs.dataset_path }}" \
+            --data "$DATASET_PATH" \
             --out models/codeai-github.pt \
-            --epochs "${{ inputs.epochs }}" \
-            --batch-size "${{ inputs.batch_size }}" \
-            --lr "${{ inputs.learning_rate }}" \
-            --max-seq-len "${{ inputs.max_seq_len }}"
+            --epochs "$EPOCHS" \
+            --batch-size "$BATCH_SIZE" \
+            --lr "$LEARNING_RATE" \
+            --max-seq-len "$MAX_SEQ_LEN"
       - name: Export ONNX model
         run: |
           python -m ai_core.export_onnx --checkpoint models/codeai-github.pt --out models/codeai-github.onnx
