@@ -43,7 +43,8 @@ class MainActivity : ComponentActivity() {
                 files = inbox,
                 onImport = { importUris(it) },
                 onShare = { shareFile(it) },
-                onCopy = { copyFile(it) }
+                onCopy = { copyFile(it) },
+                onOpen = { openEditor(it) }
             )
         }
     }
@@ -152,6 +153,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openEditor(file: ImportedFile) {
+        startActivity(Intent(this, EditorActivity::class.java).putExtra("file_path", file.path))
+    }
+
     private fun copyFile(file: ImportedFile) {
         val text = runCatching { File(file.path).readText() }.getOrNull()
         if (text == null) {
@@ -177,7 +182,8 @@ fun CodeAIApp(
     files: List<ImportedFile>,
     onImport: (List<Uri>) -> Unit,
     onShare: (ImportedFile) -> Unit,
-    onCopy: (ImportedFile) -> Unit
+    onCopy: (ImportedFile) -> Unit,
+    onOpen: (ImportedFile) -> Unit
 ) {
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -238,6 +244,7 @@ fun CodeAIApp(
                                             Text(file.name, fontWeight = FontWeight.SemiBold)
                                             Text(formatFileInfo(file), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
+                                        TextButton(onClick = { onOpen(file) }) { Text("Abrir") }
                                     }
                                     HorizontalDivider()
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
