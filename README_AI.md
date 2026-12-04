@@ -32,7 +32,17 @@ Copia `data/train.example.jsonl` a `data/train.jsonl` y añade ejemplos JSONL. C
 python -m ai_core.train --data data/train.jsonl data/feedback.jsonl --epochs 3
 ```
 
-## Probar chat
+## Exportar para Android
+
+Después de entrenar, instala las dependencias y exporta el checkpoint:
+
+```bash
+python -m ai_core.export_onnx --checkpoint models/codeai-small.pt --out models/codeai-small.onnx
+```
+
+En codeAI Chat, abre AI Studio e importa el archivo `codeai-small.onnx`.
+
+## Probar chat en PC
 
 ```bash
 python -m ai_core.chat --model models/codeai-small.pt
