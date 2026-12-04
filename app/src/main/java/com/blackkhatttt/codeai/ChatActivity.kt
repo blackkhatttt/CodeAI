@@ -23,7 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -45,24 +48,113 @@ class ChatActivity : ComponentActivity() {
                 modelName = modelPath?.let { File(it).name },
                 onBack = { finish() },
                 onChooseModel = { modelPicker.launch(arrayOf("*/*")) },
+                onDownloadLatest = { downloadLatestModel() },
                 onAttach = { attachmentPicker.launch(arrayOf("text/*", "application/json", "application/octet-stream")) },
                 onSend = { prompt, useProjectContext, callback -> sendPrompt(prompt, useProjectContext, callback) }
             )
         }
     }
 
+    private fun saveImportedModel(source: File) {
+        val directory = File(filesDir, "models").apply { mkdirs() }
+        val destination = File(directory, "codeai-model.onnx")
+        val temporary = File(directory, "codeai-model.onnx.tmp")
+        source.copyTo(temporary, overwrite = true)
+        if (!temporary.renameTo(destination)) {
+            temporary.delete()
+            throw IllegalStateException("No se pudo guardar el modelo")
+        }
+        modelPath = destination.absolutePath
+        getPreferences(MODE_PRIVATE).edit().putString("onnx_model_path", modelPath).apply()
+    }
+
     private fun importModel(uri: Uri) {
         try {
             val directory = File(filesDir, "models").apply { mkdirs() }
-            val destination = File(directory, "codeai-model.onnx")
-            contentResolver.openInputStream(uri)?.use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
-                ?: throw IllegalStateException("No se pudo abrir el archivo")
-            modelPath = destination.absolutePath
-            getPreferences(MODE_PRIVATE).edit().putString("onnx_model_path", modelPath).apply()
-            Toast.makeText(this, "Modelo importado. Comprueba que sea compatible con codeAI.", Toast.LENGTH_LONG).show()
+            val temporary = File(directory, "imported-model.tmp")
+            contentResolver.openInputStream(uri)?.use { input ->
+                temporary.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IllegalStateException("No se pudo abrir el archivo")
+            saveImportedModel(temporary)
+            temporary.delete()
+            Toast.makeText(this, "Modelo ONNX importado.", Toast.LENGTH_LONG).show()
         } catch (error: Exception) {
             Toast.makeText(this, "Error al importar el modelo: ${error.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun downloadLatestModel() {
+        Toast.makeText(this, "Buscando el último modelo de codeAI…", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val api = URL("https://api.github.com/repos/blackkhatttt/CodeAI/releases/latest")
+                val apiConnection = (api.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "codeAI-Android")
+                }
+                val releaseJson = try {
+                    if (apiConnection.responseCode !in 200..299) {
+                        throw IllegalStateException("GitHub respondió HTTP ${apiConnection.responseCode}. Todavía no hay una Release publicada.")
+                    }
+                    apiConnection.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    apiConnection.disconnect()
+                }
+                val assets = JSONObject(releaseJson).getJSONArray("assets")
+                var downloadUrl: String? = null
+                for (index in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(index)
+                    if (asset.optString("name") == "codeai-small.onnx") {
+                        downloadUrl = asset.optString("browser_download_url")
+                        break
+                    }
+                }
+                val assetUrl = downloadUrl ?: throw IllegalStateException("La última Release todavía no contiene codeai-small.onnx.")
+                if (!assetUrl.startsWith("https://github.com/blackkhatttt/CodeAI/releases/download/")) {
+                    throw IllegalStateException("La URL del modelo no pertenece a las Releases oficiales.")
+                }
+                val connection = (URL(assetUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    setRequestProperty("User-Agent", "codeAI-Android")
+                }
+                val directory = File(filesDir, "models").apply { mkdirs() }
+                val temporary = File(directory, "codeai-model.onnx.download")
+                val destination = File(directory, "codeai-model.onnx")
+                try {
+                    if (connection.responseCode !in 200..299) {
+                        throw IllegalStateException("No se pudo descargar el modelo: HTTP ${connection.responseCode}")
+                    }
+                    val length = connection.contentLengthLong
+                    if (length > 1024L * 1024L * 1024L) {
+                        throw IllegalStateException("El modelo supera el límite de descarga de 1 GB.")
+                    }
+                    connection.inputStream.use { input ->
+                        temporary.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (temporary.length() < 1024L) throw IllegalStateException("El archivo descargado parece incompleto.")
+                    if (destination.exists() && !destination.delete()) {
+                        throw IllegalStateException("No se pudo reemplazar el modelo anterior.")
+                    }
+                    if (!temporary.renameTo(destination)) throw IllegalStateException("No se pudo guardar el modelo.")
+                } finally {
+                    connection.disconnect()
+                    temporary.delete()
+                }
+                runOnUiThread {
+                    modelPath = destination.absolutePath
+                    getPreferences(MODE_PRIVATE).edit().putString("onnx_model_path", modelPath).apply()
+                    Toast.makeText(this, "Modelo ONNX descargado e instalado.", Toast.LENGTH_LONG).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "No se pudo descargar: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     private fun importAttachment(uri: Uri) {
@@ -78,7 +170,7 @@ class ChatActivity : ComponentActivity() {
     private fun sendPrompt(prompt: String, useProjectContext: Boolean, callback: (String) -> Unit) {
         val selectedModel = modelPath
         if (selectedModel.isNullOrBlank() || !File(selectedModel).exists()) {
-            callback("Todavía no has importado un modelo ONNX. Abre AI Studio e importa un modelo exportado desde el Neural Core de codeAI.")
+            callback("Todavía no has importado un modelo ONNX. Abre AI Studio y descarga el último modelo de GitHub o importa uno propio.")
             return
         }
         val context = if (useProjectContext && attachedText.isNotBlank()) "\n\n### Archivo adjunto / contexto\n$attachedText" else ""
@@ -101,6 +193,7 @@ private fun ChatScreen(
     modelName: String?,
     onBack: () -> Unit,
     onChooseModel: () -> Unit,
+    onDownloadLatest: () -> Unit,
     onAttach: () -> Unit,
     onSend: (String, Boolean, (String) -> Unit) -> Unit
 ) {
@@ -165,7 +258,7 @@ private fun ChatScreen(
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Tu asistente local", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text("Las respuestas se generan en el dispositivo con el modelo ONNX que importes. No se consulta una API externa.")
-                            Text("Pulsa el icono de ajustes para importar un modelo compatible.", style = MaterialTheme.typography.bodySmall)
+                            Text("Pulsa el icono de ajustes para administrar el modelo.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -189,15 +282,21 @@ private fun ChatScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Modelo actual: " + (modelName ?: "Ninguno"))
-                        Text("Importa un archivo ONNX exportado desde el Neural Core de codeAI.")
-                        Text("El entrenamiento se realiza en PC con PyTorch. Después exporta el checkpoint a ONNX y transfiérelo al dispositivo.")
+                        Text("Descarga la última versión publicada en GitHub o importa un archivo ONNX propio.")
+                        Text("Los modelos se publicarán en GitHub Releases después de entrenar y validar el Neural Core.")
                     }
                 },
                 confirmButton = {
-                    Button(onClick = {
-                        showStudio = false
-                        onChooseModel()
-                    }) { Text("Importar modelo ONNX") }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Button(onClick = {
+                            showStudio = false
+                            onDownloadLatest()
+                        }) { Text("Descargar último modelo de GitHub") }
+                        TextButton(onClick = {
+                            showStudio = false
+                            onChooseModel()
+                        }) { Text("Importar archivo ONNX") }
+                    }
                 },
                 dismissButton = {
                     TextButton(onClick = { showStudio = false }) { Text("Cerrar") }
