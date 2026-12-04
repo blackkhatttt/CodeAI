@@ -21,7 +21,8 @@ class LocalModelRunner(modelPath: String) : Closeable {
             val nextToken = try {
                 session.run(mapOf(session.inputNames.first() to tensor)).use { result ->
                     @Suppress("UNCHECKED_CAST")
-                    val batch = result[session.outputNames.first()].value as Array<Array<FloatArray>>
+                    val output = result[0].value
+                    val batch = output as Array<Array<FloatArray>>
                     sampleTopK(batch[0][batch[0].lastIndex], 24)
                 }
             } finally {
