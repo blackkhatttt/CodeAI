@@ -64,6 +64,8 @@ class ChatActivity : ComponentActivity() {
     private fun saveImportedModel(source: File) {
         val directory = File(filesDir, "models").apply { mkdirs() }
         val destination = File(directory, "codeai-model.onnx")
+        // A manually imported ONNX file has no guaranteed matching BPE sidecar.
+        File(directory, "codeai-model.onnx.tokenizer.json").delete()
         val temporary = File(directory, "codeai-model.onnx.tmp")
         source.copyTo(temporary, overwrite = true)
         if (!temporary.renameTo(destination)) {
@@ -182,6 +184,7 @@ class ChatActivity : ComponentActivity() {
 
                     val tokenizerDestination = File(directory, "codeai-model.onnx.tokenizer.json")
                     val tokenizerTemporary = File(directory, "codeai-model.onnx.tokenizer.tmp")
+                    val tokenizerBackup = File(directory, "codeai-model.onnx.tokenizer.backup")
                     if (tokenizerAsset != null) {
                         val tokenizerUrl = tokenizerAsset.optString("browser_download_url")
                             .takeIf { it.startsWith("https://github.com/blackkhatttt/UniCodeAI/releases/download/") }
@@ -214,13 +217,17 @@ class ChatActivity : ComponentActivity() {
                             tokenizerJson.optInt("vocab_size", -1) < 259) {
                             throw IllegalStateException("El tokenizer BPE descargado no es válido.")
                         }
-                        if (!tokenizerTemporary.renameTo(tokenizerDestination)) {
-                            tokenizerTemporary.delete()
-                            throw IllegalStateException("No se pudo instalar el tokenizer BPE.")
-                        }
                     } else {
                         // Older 259-token releases use the built-in byte-level tokenizer.
-                        tokenizerDestination.delete()
+                    }
+
+                    tokenizerBackup.delete()
+                    if (tokenizerDestination.exists() && !tokenizerDestination.renameTo(tokenizerBackup)) {
+                        throw IllegalStateException("No se pudo respaldar el tokenizer anterior.")
+                    }
+                    if (tokenizerAsset != null && !tokenizerTemporary.renameTo(tokenizerDestination)) {
+                        if (tokenizerBackup.exists()) tokenizerBackup.renameTo(tokenizerDestination)
+                        throw IllegalStateException("No se pudo instalar el tokenizer BPE.")
                     }
 
                     backup.delete()
@@ -229,9 +236,12 @@ class ChatActivity : ComponentActivity() {
                     }
                     if (!temporary.renameTo(destination)) {
                         if (backup.exists()) backup.renameTo(destination)
+                        tokenizerDestination.delete()
+                        if (tokenizerBackup.exists()) tokenizerBackup.renameTo(tokenizerDestination)
                         throw IllegalStateException("No se pudo mover el modelo descargado a su ubicación final.")
                     }
                     backup.delete()
+                    tokenizerBackup.delete()
                 } finally {
                     connection.disconnect()
                     temporary.delete()
