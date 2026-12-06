@@ -1,4 +1,4 @@
-"""Train the experimental codeAI Transformer from reviewed JSONL examples."""
+"""Train codeAI's own causal Transformer with response-only loss and held-out evaluation."""
 import argparse
 import hashlib
 import json
@@ -14,10 +14,9 @@ from ai_core.model import CodeAINeuralCore, ModelConfig
 from ai_core.tokenizer import encode, decode
 
 
-class TextDataset(Dataset):
+class InstructionDataset(Dataset):
     def __init__(self, files, block_size):
         self.samples = []
-        self.block_size = block_size
         self.record_count = 0
         self.dataset_files = []
         digest = hashlib.sha256()
@@ -32,57 +31,77 @@ class TextDataset(Dataset):
             for line_number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
                 if not line.strip():
                     continue
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    raise ValueError(f"JSONL inválido en {path}:{line_number}: {exc}") from exc
-                if not isinstance(row, dict):
-                    raise ValueError(f"Cada registro debe ser un objeto JSON: {path}:{line_number}")
-                if row.get("approved", True) is False:
+                row = json.loads(line)
+                if not isinstance(row, dict) or row.get("approved", True) is False:
                     continue
-                if "text" in row:
-                    sample_text = str(row["text"])
-                elif "prompt" in row and "response" in row:
-                    sample_text = f"### Pregunta\n{row['prompt']}\n### Respuesta\n{row['response']}"
+                if "prompt" in row and "response" in row:
+                    prefix = f"### Pregunta\n{str(row['prompt']).strip()}\n### Respuesta\n"
+                    answer = str(row["response"]).strip()
+                elif "text" in row:
+                    prefix, answer = "", str(row["text"]).strip()
                 else:
+                    raise ValueError(f"Registro sin prompt/response o text: {path}:{line_number}")
+                if not answer:
                     continue
-                if not sample_text.strip():
-                    continue
+                prefix_tokens = encode(prefix, add_special_tokens=False)
+                answer_tokens = encode(answer, add_special_tokens=False)
+                tokens = [1] + prefix_tokens + answer_tokens + [2]
+                answer_start = 1 + len(prefix_tokens)
                 self.record_count += 1
-                tokens = encode(sample_text)
-                for start in range(0, max(1, len(tokens) - 1), block_size):
+                for start in range(0, len(tokens) - 1, block_size):
                     chunk = tokens[start:start + block_size + 1]
-                    if len(chunk) >= 3:
-                        self.samples.append(chunk)
+                    if len(chunk) < 2:
+                        continue
+                    targets = chunk[1:]
+                    masked = [
+                        token if (start + offset + 1) >= answer_start else -100
+                        for offset, token in enumerate(targets)
+                    ]
+                    if any(token != -100 for token in masked):
+                        self.samples.append((chunk[:-1], masked))
         self.sha256 = digest.hexdigest()
         if not self.samples:
-            raise ValueError("No hay ejemplos válidos en el dataset JSONL.")
+            raise ValueError("No hay ejemplos válidos con respuestas para entrenar/evaluar.")
 
     def __len__(self):
         return len(self.samples)
 
     def __getitem__(self, index):
-        chunk = self.samples[index]
-        x = torch.tensor(chunk[:-1], dtype=torch.long)
-        y = torch.tensor(chunk[1:], dtype=torch.long)
-        padding = self.block_size - x.numel()
-        if padding > 0:
+        inputs, targets = self.samples[index]
+        x = torch.tensor(inputs, dtype=torch.long)
+        y = torch.tensor(targets, dtype=torch.long)
+        if x.numel() < self.block_size:
+            padding = self.block_size - x.numel()
             x = torch.nn.functional.pad(x, (0, padding))
             y = torch.nn.functional.pad(y, (0, padding), value=-100)
         return x, y
 
 
+def evaluate(model, loader, device):
+    model.eval()
+    total_loss, batches = 0.0, 0
+    with torch.no_grad():
+        for inputs, targets in loader:
+            inputs, targets = inputs.to(device), targets.to(device)
+            _, loss = model(inputs, targets)
+            if loss is not None and torch.isfinite(loss):
+                total_loss += float(loss.item())
+                batches += 1
+    return total_loss / max(1, batches)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Entrena una versión experimental de codeAI.")
-    parser.add_argument("--data", nargs="+", default=["data/nova-v0.2.0.jsonl"])
-    parser.add_argument("--out", default="models/codeai-nova-0.2.0.pt")
-    parser.add_argument("--metadata-out", default="models/codeai-nova-0.2.0.json")
+    parser = argparse.ArgumentParser(description="Entrena y evalúa el Transformer propio de codeAI.")
+    parser.add_argument("--data", nargs="+", default=["data/nova-v0.3.0.jsonl"])
+    parser.add_argument("--eval-data", nargs="+", default=["data/nova-eval-v0.3.0.jsonl"])
+    parser.add_argument("--out", default="models/codeai-nova-0.3.0.pt")
+    parser.add_argument("--metadata-out", default="models/codeai-nova-0.3.0.json")
     parser.add_argument("--model-name", default="Nova")
-    parser.add_argument("--model-version", default="0.2.0")
-    parser.add_argument("--epochs", type=int, default=20)
-    parser.add_argument("--batch-size", type=int, default=4)
-    parser.add_argument("--lr", type=float, default=2e-4)
-    parser.add_argument("--max-seq-len", type=int, default=128)
+    parser.add_argument("--model-version", default="0.3.0")
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--max-seq-len", type=int, default=256)
     parser.add_argument("--d-model", type=int, default=192)
     parser.add_argument("--layers", type=int, default=4)
     parser.add_argument("--heads", type=int, default=4)
@@ -101,83 +120,81 @@ def main():
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    dataset = TextDataset(args.data, args.max_seq_len)
+    train_set = InstructionDataset(args.data, args.max_seq_len)
+    train_set.block_size = args.max_seq_len
+    eval_set = InstructionDataset(args.eval_data, args.max_seq_len)
+    eval_set.block_size = args.max_seq_len
     generator = torch.Generator().manual_seed(args.seed)
-    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=True, generator=generator)
+    train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=True, generator=generator)
+    eval_loader = DataLoader(eval_set, batch_size=args.batch_size, shuffle=False)
     config = ModelConfig(max_seq_len=args.max_seq_len, d_model=args.d_model,
                          n_layers=args.layers, n_heads=args.heads)
     model = CodeAINeuralCore(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
-    epoch_losses = []
+    epoch_losses, eval_losses = [], []
 
     print(f"Modelo: codeAI {args.model_name} {args.model_version}")
-    print(f"Dispositivo: {device} | registros aprobados: {dataset.record_count} | bloques: {len(dataset)}")
+    print(f"Dispositivo: {device} | train: {train_set.record_count} registros/{len(train_set)} bloques")
+    print(f"Evaluación independiente: {eval_set.record_count} registros/{len(eval_set)} bloques")
     print(f"Épocas: {args.epochs} | batch: {args.batch_size} | contexto: {args.max_seq_len}")
-    print(f"Dataset SHA-256: {dataset.sha256}", flush=True)
+    print(f"Train SHA-256: {train_set.sha256} | Eval SHA-256: {eval_set.sha256}", flush=True)
 
     for epoch in range(args.epochs):
         model.train()
-        total_loss = 0.0
-        for step, (inputs, targets) in enumerate(loader, 1):
+        total_loss, batches = 0.0, 0
+        for inputs, targets in train_loader:
             inputs, targets = inputs.to(device), targets.to(device)
             _, loss = model(inputs, targets)
+            if loss is None or not torch.isfinite(loss):
+                raise RuntimeError("La pérdida de entrenamiento no es finita.")
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             total_loss += float(loss.item())
-            if step % 10 == 0 or step == len(loader):
-                print(f"Época {epoch + 1}/{args.epochs} | lote {step}/{len(loader)} | loss {total_loss / step:.4f}", flush=True)
-        average_loss = total_loss / max(1, len(loader))
+            batches += 1
+        average_loss = total_loss / max(1, batches)
+        validation_loss = evaluate(model, eval_loader, device)
         epoch_losses.append(average_loss)
-        print(f"RESUMEN ÉPOCA {epoch + 1}: loss={average_loss:.4f}", flush=True)
+        eval_losses.append(validation_loss)
+        print(f"Época {epoch + 1}/{args.epochs} | train_loss={average_loss:.4f} | eval_loss={validation_loss:.4f}", flush=True)
 
-    # Sanity check: generation must return at least one decodable byte.
     model.eval()
-    probe = torch.tensor([encode("### Pregunta\n¿Qué es Python?\n### Respuesta\n")[:args.max_seq_len]], dtype=torch.long, device=device)
+    probe_prefix = "### Pregunta\n¿Qué es una variable en Python?\n### Respuesta\n"
+    probe = torch.tensor([encode(probe_prefix)[:args.max_seq_len]], dtype=torch.long, device=device)
     with torch.no_grad():
-        generated = model.generate(probe, max_new_tokens=24, temperature=0.8, top_k=20)
+        generated = model.generate(probe, max_new_tokens=80, temperature=0.7, top_k=20)
     generated_text = decode(generated[0, probe.shape[1]:].cpu().tolist())
-    print(f"Prueba de generación (muestra): {generated_text[:120]!r}", flush=True)
-
     metadata = {
-        "product": "codeAI",
-        "model_name": args.model_name,
-        "model_id": f"codeai-{args.model_name.lower()}",
-        "version": args.model_version,
+        "product": "codeAI", "model_name": args.model_name,
+        "model_id": f"codeai-{args.model_name.lower()}", "version": args.model_version,
         "release": f"codeai-{args.model_name.lower()}-v{args.model_version}",
-        "architecture": "codeAI Transformer",
-        "architecture_type": "decoder-only-causal-transformer",
-        "format": ["PyTorch", "ONNX"],
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "architecture": "codeAI Transformer", "architecture_type": "decoder-only-causal-transformer",
+        "format": ["PyTorch", "ONNX"], "created_at": datetime.now(timezone.utc).isoformat(),
         "training": {
             "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
-            "run_number": os.environ.get("GITHUB_RUN_NUMBER", "local"),
             "git_commit": os.environ.get("GITHUB_SHA", "unknown"),
-            "dataset_files": dataset.dataset_files,
-            "dataset_sha256": dataset.sha256,
-            "records": dataset.record_count,
-            "training_blocks": len(dataset),
-            "epochs": args.epochs,
-            "batch_size": args.batch_size,
-            "learning_rate": args.lr,
-            "seed": args.seed,
-            "device": device,
-            "epoch_average_losses": epoch_losses,
-            "generation_probe": generated_text[:120],
+            "dataset_files": train_set.dataset_files, "dataset_sha256": train_set.sha256,
+            "records": train_set.record_count, "training_blocks": len(train_set),
+            "eval_files": eval_set.dataset_files, "eval_sha256": eval_set.sha256,
+            "eval_records": eval_set.record_count, "eval_blocks": len(eval_set),
+            "epochs": args.epochs, "batch_size": args.batch_size, "learning_rate": args.lr,
+            "seed": args.seed, "device": device,
+            "epoch_average_losses": epoch_losses, "epoch_eval_losses": eval_losses,
+            "generation_probe": generated_text[:240],
         },
         "model_config": config.to_dict(),
         "tokenizer": {"name": "UTF-8 byte-level", "bos": 1, "eos": 2, "byte_offset": 3, "vocab_size": 259},
         "status": "experimental",
-        "limitations": "Small from-scratch research model. Loss and a short generation probe do not establish coding competence; evaluate on held-out tasks before general use."
+        "limitations": "Modelo pequeño entrenado desde cero. La pérdida de evaluación no demuestra competencia; revisar tareas y generaciones antes de uso general."
     }
-
     destination = Path(args.out)
     destination.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"config": config.to_dict(), "state_dict": model.cpu().state_dict(), "metadata": metadata}, destination)
     metadata_path = Path(args.metadata_out)
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
     metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Prueba de generación: {generated_text[:240]!r}")
     print(f"Checkpoint guardado: {destination.resolve()}")
     print(f"Manifiesto guardado: {metadata_path.resolve()}")
 
