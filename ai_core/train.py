@@ -166,7 +166,7 @@ def main():
 
     metadata_path = Path(args.metadata_out)
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Checkpoint guardado: {destination.resolve()}")
     print(f"Manifiesto guardado: {metadata_path.resolve()}")
     print("Nota: prototipo experimental; la calidad depende de datos, escala y evaluación.")
