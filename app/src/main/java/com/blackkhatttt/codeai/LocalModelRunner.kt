@@ -5,7 +5,6 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.Closeable
 import java.nio.LongBuffer
-import kotlin.math.abs
 
 /**
  * Byte-level inference runner for UniCodeAI's experimental Nova ONNX models.
@@ -36,7 +35,7 @@ class LocalModelRunner(modelPath: String) : Closeable {
         }
         val generated = mutableListOf<Long>()
 
-        repeat(maxNewTokens) {
+        for (step in 0 until maxNewTokens) {
             val context = tokens.takeLast(MAX_CONTEXT_TOKENS).toLongArray()
             val tensor = OnnxTensor.createTensor(
                 environment,
