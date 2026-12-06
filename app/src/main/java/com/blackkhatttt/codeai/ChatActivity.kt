@@ -212,6 +212,14 @@ class ChatActivity : ComponentActivity() {
                         if (!tokenizerTemporary.exists() || tokenizerTemporary.length() != tokenizerSize) {
                             throw IllegalStateException("Descarga incompleta del tokenizer BPE.")
                         }
+                        val tokenizerDigest = MessageDigest.getInstance("SHA-256")
+                            .digest(tokenizerTemporary.readBytes())
+                            .joinToString("") { "%02x".format(it) }
+                        val expectedTokenizerDigest = tokenizerAsset.optString("digest").removePrefix("sha256:")
+                        if (expectedTokenizerDigest.isNotBlank() &&
+                            !tokenizerDigest.equals(expectedTokenizerDigest, ignoreCase = true)) {
+                            throw IllegalStateException("La verificación SHA-256 del tokenizer falló.")
+                        }
                         val tokenizerJson = JSONObject(tokenizerTemporary.readText(Charsets.UTF_8))
                         if (tokenizerJson.optString("type") != "byte_bpe" ||
                             tokenizerJson.optInt("vocab_size", -1) < 259) {
