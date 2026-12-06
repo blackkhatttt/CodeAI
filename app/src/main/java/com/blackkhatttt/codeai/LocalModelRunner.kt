@@ -52,7 +52,7 @@ class LocalModelRunner(modelPath: String) : Closeable {
                 tensor.close()
             }
 
-            val nextToken = chooseNextToken(logits, generated, generated.size)
+            val nextToken = chooseNextToken(logits, generated)
             if (nextToken == 2L) break
             generated.add(nextToken)
             tokens.add(nextToken)
@@ -67,8 +67,7 @@ class LocalModelRunner(modelPath: String) : Closeable {
      */
     private fun chooseNextToken(
         sourceLogits: FloatArray,
-        history: List<Long>,
-        generatedCount: Int
+        history: List<Long>
     ): Long {
         val logits = sourceLogits.copyOf()
         if (logits.size <= 3) return 2L
