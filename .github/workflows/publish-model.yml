@@ -43,6 +43,11 @@ on:
         required: true
         default: "0.0001"
         type: string
+      publish_release:
+        description: "Publicar una Release solo después de revisar la evaluación"
+        required: true
+        default: false
+        type: boolean
       max_seq_len:
         description: "Longitud máxima de secuencia"
         required: true
@@ -190,7 +195,19 @@ jobs:
           Path(f"models/{base}.onnx.sha256").write_text(f"{digest}  {model_path.name}\n", encoding="utf-8")
           PY
 
+      - name: Upload candidate model for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeAI-${{ inputs.model_name }}-${{ inputs.model_version }}-candidate
+          path: |
+            models/${{ steps.identity.outputs.base }}.onnx
+            models/${{ steps.identity.outputs.base }}.pt
+            models/${{ steps.identity.outputs.base }}.json
+            models/${{ steps.identity.outputs.base }}.onnx.sha256
+          if-no-files-found: error
+
       - name: Publish immutable GitHub Release
+        if: inputs.publish_release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.identity.outputs.tag }}
