@@ -1,4 +1,4 @@
-name: Train and publish codeAI model
+name: Train and publish UniCodeAI model
 
 on:
   workflow_dispatch:
@@ -198,7 +198,7 @@ jobs:
       - name: Upload candidate model for review
         uses: actions/upload-artifact@v4
         with:
-          name: codeAI-${{ inputs.model_name }}-${{ inputs.model_version }}-candidate
+          name: UniCodeAI-${{ inputs.model_name }}-${{ inputs.model_version }}-candidate
           path: |
             models/${{ steps.identity.outputs.base }}.onnx
             models/${{ steps.identity.outputs.base }}.pt
@@ -211,7 +211,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.identity.outputs.tag }}
-          name: "codeAI ${{ inputs.model_name }} ${{ inputs.model_version }}"
+          name: "UniCodeAI ${{ inputs.model_name }} ${{ inputs.model_version }}"
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
