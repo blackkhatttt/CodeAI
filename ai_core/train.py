@@ -162,10 +162,21 @@ def main():
 
     model.eval()
     probe_prefix = "### Pregunta\n¿Qué es una variable en Python?\n### Respuesta\n"
-    probe = torch.tensor([encode(probe_prefix)[:args.max_seq_len]], dtype=torch.long, device=device)
+    # Match Android: BOS + prompt bytes. Do not append EOS to the prompt.
+    probe_tokens = [1] + encode(probe_prefix, add_special_tokens=False)
+    if len(probe_tokens) >= args.max_seq_len:
+        raise RuntimeError("El prompt de prueba excede el contexto del modelo.")
+    probe = torch.tensor([probe_tokens], dtype=torch.long, device=device)
     with torch.no_grad():
         generated = model.generate(probe, max_new_tokens=80, temperature=0.7, top_k=20)
-    generated_text = decode(generated[0, probe.shape[1]:].cpu().tolist())
+    generated_text = decode(generated[0, probe.shape[1]:].cpu().tolist()).strip()
+    if not generated_text:
+        raise RuntimeError(
+            "Prueba de generación fallida: el modelo no produjo texto. "
+            "No se guardará ni publicará este checkpoint."
+        )
+    if "\ufffd" in generated_text or sum(ch.isprintable() for ch in generated_text) < max(1, len(generated_text) // 2):
+        raise RuntimeError("Prueba de generación fallida: salida UTF-8/control no válida.")
     metadata = {
         "product": "codeAI", "model_name": args.model_name,
         "model_id": f"codeai-{args.model_name.lower()}", "version": args.model_version,
