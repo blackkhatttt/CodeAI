@@ -1,4 +1,4 @@
-# codeAI Desktop
+# UniCodeAI Desktop
 
 Linux desktop target built with Kotlin/JVM and Compose Desktop.
 
