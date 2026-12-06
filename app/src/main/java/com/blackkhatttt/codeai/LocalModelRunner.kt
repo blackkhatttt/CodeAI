@@ -50,7 +50,7 @@ class LocalModelRunner(modelPath: String) : Closeable {
         val generated = mutableListOf<Long>()
         val expectedVocab = tokenizer?.vocabSize ?: 259
 
-        for (_ in 0 until maxNewTokens) {
+        for (generationStep in 0 until maxNewTokens) {
             val context = tokens.takeLast(MAX_CONTEXT_TOKENS).toLongArray()
             val tensor = OnnxTensor.createTensor(
                 environment,
