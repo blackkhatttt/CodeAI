@@ -23,12 +23,12 @@ compose.desktop {
         mainClass = "com.blackkhatttt.codeai.desktop.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
-            packageName = "codeai-desktop"
+            packageName = "unicodeai-desktop"
             packageVersion = "0.2.0"
-            description = "codeAI Desktop - local coding assistant"
-            vendor = "codeAI"
+            description = "UniCodeAI Desktop - local coding assistant"
+            vendor = "UniCodeAI"
             linux {
-                packageName = "codeai-desktop"
+                packageName = "unicodeai-desktop"
                 menuGroup = "Development"
             }
         }
