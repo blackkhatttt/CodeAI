@@ -1,4 +1,4 @@
-name: Train codeAI Neural Core
+name: Train UniCodeAI Neural Core
 
 on:
   workflow_dispatch:
@@ -90,7 +90,7 @@ jobs:
       - name: Upload trained models
         uses: actions/upload-artifact@v4
         with:
-          name: codeai-trained-models-${{ github.run_number }}
+          name: unicodeai-trained-models-${{ github.run_number }}
           path: |
             models/codeai-github.pt
             models/codeai-github.onnx
