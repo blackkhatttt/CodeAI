@@ -20,7 +20,6 @@ class LocalModelRunner(modelPath: String) : Closeable {
         // Nova 0.3.0 is trained with a 256-token positional context.
         // Keep this conservative until the ONNX manifest exposes the model config.
         private const val MAX_CONTEXT_TOKENS = 256
-        private const val MIN_NEW_TOKENS = 8
         private const val REPETITION_WINDOW = 48
         private const val REPETITION_PENALTY = 1.12f
         private const val MAX_NEW_TOKENS = 96
@@ -63,8 +62,8 @@ class LocalModelRunner(modelPath: String) : Closeable {
 
     /**
      * Greedy decoding is more stable than random top-k sampling for the current
-     * small byte-level checkpoints. Penalize recently repeated tokens to reduce
-     * character loops without changing the model weights.
+     * small byte-level checkpoints. EOS is respected immediately; forcing extra
+     * tokens after EOS can turn an empty model response into arbitrary bytes.
      */
     private fun chooseNextToken(
         sourceLogits: FloatArray,
@@ -77,10 +76,6 @@ class LocalModelRunner(modelPath: String) : Closeable {
         // PAD and BOS are never valid generated text tokens.
         logits[0] = Float.NEGATIVE_INFINITY
         logits[1] = Float.NEGATIVE_INFINITY
-
-        if (generatedCount < MIN_NEW_TOKENS) {
-            logits[2] = Float.NEGATIVE_INFINITY
-        }
 
         val recent = history.takeLast(REPETITION_WINDOW).toSet()
         for (token in recent) {
