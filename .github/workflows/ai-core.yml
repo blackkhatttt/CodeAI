@@ -1,4 +1,4 @@
-name: Test codeAI Neural Core
+name: Test UniCodeAI Neural Core
 on:
   push:
     branches: [ main, master ]
