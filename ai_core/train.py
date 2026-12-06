@@ -17,6 +17,7 @@ from ai_core.tokenizer import encode, decode
 class InstructionDataset(Dataset):
     def __init__(self, files, block_size):
         self.samples = []
+        self.block_size = block_size
         self.record_count = 0
         self.dataset_files = []
         digest = hashlib.sha256()
