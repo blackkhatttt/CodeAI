@@ -122,7 +122,7 @@ class ChatActivity : ComponentActivity() {
                         tag.isNotBlank() && name.contains(tag.replace("-v", "-"), ignoreCase = true)
                     }
                 } ?: modelAssets.firstOrNull()
-                val assetUrl = matchingAsset?.optString("browser_download_url)
+                val assetUrl = matchingAsset?.optString("browser_download_url")
                     ?.takeIf { it.isNotBlank() }
                     ?: throw IllegalStateException("La última Release ($releaseTag) no contiene un modelo ONNX codeAI compatible.")
                 if (!assetUrl.startsWith("https://github.com/blackkhatttt/CodeAI/releases/download/")) {
