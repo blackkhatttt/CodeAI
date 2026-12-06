@@ -103,16 +103,28 @@ class ChatActivity : ComponentActivity() {
                 } finally {
                     apiConnection.disconnect()
                 }
-                val assets = JSONObject(releaseJson).getJSONArray("assets")
-                var downloadUrl: String? = null
-                for (index in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(index)
-                    if (asset.optString("name") == "codeai-small.onnx") {
-                        downloadUrl = asset.optString("browser_download_url")
-                        break
+                val release = JSONObject(releaseJson)
+                val assets = release.getJSONArray("assets")
+                val releaseTag = release.optString("tag_name")
+                // Model assets are versioned, for example codeai-nova-0.2.0.onnx.
+                // Do not hardcode the legacy codeai-small.onnx filename.
+                val modelAssets = (0 until assets.length())
+                    .map { assets.getJSONObject(it) }
+                    .filter { asset ->
+                        val name = asset.optString("name")
+                        name.startsWith("codeai-") &&
+                            name.endsWith(".onnx", ignoreCase = true) &&
+                            !name.endsWith(".onnx.sha256", ignoreCase = true)
                     }
-                }
-                val assetUrl = downloadUrl ?: throw IllegalStateException("La última Release todavía no contiene codeai-small.onnx.")
+                val matchingAsset = modelAssets.firstOrNull { asset ->
+                    val name = asset.optString("name")
+                    releaseTag.removePrefix("codeai-").let { tag ->
+                        tag.isNotBlank() && name.contains(tag.replace("-v", "-"), ignoreCase = true)
+                    }
+                } ?: modelAssets.firstOrNull()
+                val assetUrl = matchingAsset?.optString("browser_download_url)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("La última Release ($releaseTag) no contiene un modelo ONNX codeAI compatible.")
                 if (!assetUrl.startsWith("https://github.com/blackkhatttt/CodeAI/releases/download/")) {
                     throw IllegalStateException("La URL del modelo no pertenece a las Releases oficiales.")
                 }
