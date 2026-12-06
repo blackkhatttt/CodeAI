@@ -240,6 +240,8 @@ class ChatActivity : ComponentActivity() {
 
                     backup.delete()
                     if (destination.exists() && !destination.renameTo(backup)) {
+                        tokenizerDestination.delete()
+                        if (tokenizerBackup.exists()) tokenizerBackup.renameTo(tokenizerDestination)
                         throw IllegalStateException("No se pudo respaldar el modelo anterior.")
                     }
                     if (!temporary.renameTo(destination)) {
@@ -253,6 +255,7 @@ class ChatActivity : ComponentActivity() {
                 } finally {
                     connection.disconnect()
                     temporary.delete()
+                    tokenizerTemporary.delete()
                 }
 
                 var publicCopyMessage = ""
