@@ -17,9 +17,9 @@ class LocalModelRunner(modelPath: String) : Closeable {
     private val session: OrtSession = environment.createSession(modelPath, OrtSession.SessionOptions())
 
     companion object {
-        // Current Nova checkpoints use a 128-token positional context.
+        // Nova 0.3.0 is trained with a 256-token positional context.
         // Keep this conservative until the ONNX manifest exposes the model config.
-        private const val MAX_CONTEXT_TOKENS = 128
+        private const val MAX_CONTEXT_TOKENS = 256
         private const val MIN_NEW_TOKENS = 8
         private const val REPETITION_WINDOW = 48
         private const val REPETITION_PENALTY = 1.12f
