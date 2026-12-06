@@ -232,3 +232,4 @@ jobs:
             models/${{ steps.identity.outputs.base }}.json
             models/${{ steps.identity.outputs.base }}.tokenizer.json
             models/${{ steps.identity.outputs.base }}.onnx.sha256
+            models/${{ steps.identity.outputs.base }}.tokenizer.json.sha256
