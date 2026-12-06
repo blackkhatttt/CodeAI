@@ -64,14 +64,14 @@ class ChatActivity : ComponentActivity() {
     private fun saveImportedModel(source: File) {
         val directory = File(filesDir, "models").apply { mkdirs() }
         val destination = File(directory, "codeai-model.onnx")
-        // A manually imported ONNX file has no guaranteed matching BPE sidecar.
-        File(directory, "codeai-model.onnx.tokenizer.json").delete()
         val temporary = File(directory, "codeai-model.onnx.tmp")
         source.copyTo(temporary, overwrite = true)
         if (!temporary.renameTo(destination)) {
             temporary.delete()
             throw IllegalStateException("No se pudo guardar el modelo")
         }
+        // A manually imported ONNX file has no guaranteed matching BPE sidecar.
+        File(directory, "codeai-model.onnx.tokenizer.json").delete()
         modelPath = destination.absolutePath
         getPreferences(MODE_PRIVATE).edit().putString("onnx_model_path", modelPath).apply()
     }
