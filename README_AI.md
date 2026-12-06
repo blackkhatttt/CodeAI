@@ -1,6 +1,6 @@
-# codeAI Model System
+# UniCodeAI Model System
 
-Sistema experimental de versiones, entrenamiento, evaluación y publicación de las familias oficiales de modelos codeAI.
+Sistema experimental de versiones, entrenamiento, evaluación y publicación de las familias oficiales de modelos UniCodeAI.
 
 ## Familias oficiales
 
@@ -26,7 +26,7 @@ Cada release usa una etiqueta única, por ejemplo `codeai-nova-v0.1.0`. No reuti
 
 ## Entrenamiento con GitHub Actions
 
-Abre [Train and publish codeAI model](https://github.com/blackkhatttt/CodeAI/actions/workflows/publish-model.yml) y selecciona **Run workflow**.
+Abre [Train and publish UniCodeAI model](https://github.com/blackkhatttt/UniCodeAI/actions/workflows/publish-model.yml) y selecciona **Run workflow**.
 
 Valores iniciales de prueba para Nova:
 
