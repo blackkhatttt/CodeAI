@@ -1,4 +1,4 @@
-# codeAI
+# UniCodeAI
 
 Android-first coding assistant. Version 0.1.0 begins with native Android file exchange between independent apps.
 
@@ -13,11 +13,11 @@ Android-first coding assistant. Version 0.1.0 begins with native Android file ex
 
 ## Workflow
 1. Open ChatGPT, Claude, Gemini, an editor, or a file manager.
-2. Choose Share and select codeAI, or import the file from inside codeAI.
-3. codeAI stores a private copy in its inbox.
+2. Choose Share and select UniCodeAI, or import the file from inside UniCodeAI.
+3. UniCodeAI stores a private copy in its inbox.
 4. Use Copy or Share to send it to another app.
 
-The sending app must expose a compatible Android share intent. Some apps share text rather than an actual file; codeAI accepts both.
+The sending app must expose a compatible Android share intent. Some apps share text rather than an actual file; UniCodeAI accepts both.
 
 ## Build
 GitHub Actions builds the debug APK on pushes, pull requests, and manual dispatch.
