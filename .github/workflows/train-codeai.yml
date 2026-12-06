@@ -6,27 +6,32 @@ on:
       dataset_path:
         description: "Ruta a un JSONL del repositorio"
         required: true
-        default: "data/train.example.jsonl"
+        default: "data/nova-v0.4.0.jsonl"
+        type: string
+      eval_dataset_path:
+        description: "Dataset independiente de evaluación JSONL"
+        required: true
+        default: "data/nova-eval-v0.4.0.jsonl"
         type: string
       epochs:
         description: "Número de épocas"
         required: true
-        default: "3"
+        default: "50"
         type: string
       batch_size:
         description: "Tamaño de lote"
         required: true
-        default: "2"
+        default: "8"
         type: string
       learning_rate:
         description: "Learning rate"
         required: true
-        default: "0.0003"
+        default: "0.0001"
         type: string
       max_seq_len:
         description: "Longitud máxima de secuencia"
         required: true
-        default: "128"
+        default: "256"
         type: string
 
 permissions:
@@ -50,6 +55,7 @@ jobs:
       - name: Validate dataset and parameters
         env:
           DATASET_PATH: ${{ inputs.dataset_path }}
+          EVAL_DATASET_PATH: ${{ inputs.eval_dataset_path }}
           EPOCHS: ${{ inputs.epochs }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           LEARNING_RATE: ${{ inputs.learning_rate }}
@@ -78,8 +84,14 @@ jobs:
           MAX_SEQ_LEN: ${{ inputs.max_seq_len }}
         run: |
           python -m ai_core.train \
+            --model-name Nova \
+            --model-version 0.4.0 \
             --data "$DATASET_PATH" \
+            --eval-data "$EVAL_DATASET_PATH" \
             --out models/codeai-github.pt \
+            --metadata-out models/codeai-github.json \
+            --tokenizer-out models/codeai-github.tokenizer.json \
+            --vocab-size 768 \
             --epochs "$EPOCHS" \
             --batch-size "$BATCH_SIZE" \
             --lr "$LEARNING_RATE" \
@@ -94,5 +106,7 @@ jobs:
           path: |
             models/codeai-github.pt
             models/codeai-github.onnx
+            models/codeai-github.json
+            models/codeai-github.tokenizer.json
           if-no-files-found: error
           retention-days: 14
