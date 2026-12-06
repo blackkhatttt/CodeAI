@@ -1,110 +1,88 @@
-# codeAI Neural Engine
+# codeAI Model System
 
-Prototipo experimental de una IA neuronal propia para codeAI. El núcleo implementa un Transformer causal decoder-only en PyTorch y un tokenizer UTF-8 por bytes.
+Sistema experimental de versiones, entrenamiento, evaluación y publicación de las familias oficiales de modelos codeAI.
 
-## Estado y limitaciones
+## Familias oficiales
 
-- Arquitectura neuronal propia y tokenizador determinista.
-- Entrenamiento supervisado desde JSONL.
-- Entrenamiento remoto manual mediante GitHub Actions.
-- Script experimental para Termux dentro de Ubuntu/proot en dispositivos ARM64 compatibles.
-- Exportación ONNX para importar el modelo en Android.
-- El modelo pequeño no es comparable a asistentes comerciales: la calidad depende de los datos, el tamaño y el cómputo disponible.
+- **Nova** — primera familia; primer objetivo de entrenamiento: `0.1.0`.
+- **Zun** — familia posterior.
+- **Moonlet** — familia posterior.
+- **Blackhole** — familia posterior.
 
-## Formato del dataset
+Los nombres identifican familias, no niveles de calidad garantizados. Cada familia mantiene su propia secuencia de versiones.
 
-Crea un archivo .jsonl dentro del repositorio, por ejemplo data/train.jsonl. Una entrada por línea:
+## Versionado
 
-    {"prompt":"¿Cómo declaro una variable en Python?","response":"Se usa nombre = valor."}
-    {"text":"### Pregunta\n¿Qué es una función?\n### Respuesta\nUn bloque reutilizable de código."}
+Usamos Semantic Versioning: `MAJOR.MINOR.PATCH`.
 
-No incluyas contraseñas, tokens, claves privadas, datos personales ni código que no tengas permiso para usar. En un repositorio público, los datasets y artefactos que publiques pueden ser visibles para otras personas.
+- `0.1.0`: primera versión experimental.
+- `0.2.0`: mejora compatible de entrenamiento, datos o capacidades.
+- `0.2.1`: corrección o ajuste pequeño.
+- `1.0.0`: primera versión estable de esa familia, solo después de superar los criterios de evaluación.
 
-## Publicar y descargar el modelo ONNX en GitHub Releases
+Prelanzamientos posibles: `0.1.0-alpha.1`, `0.1.0-beta.1`, `0.1.0-rc.1`.
 
-El workflow **Train and publish codeAI ONNX model** entrena el modelo y publica una GitHub Release con estos archivos:
+Cada release usa una etiqueta única, por ejemplo `codeai-nova-v0.1.0`. No reutilices una etiqueta publicada: crea una nueva versión.
 
-- `codeai-small.onnx`: modelo para ejecutar en codeAI Android.
-- `codeai-small.pt`: checkpoint PyTorch para continuar entrenando.
-- `codeai-model.json`: metadatos, configuración y SHA-256.
-- `codeai-small.onnx.sha256`: checksum del modelo.
+## Entrenamiento con GitHub Actions
 
-Pasos:
+Abre [Train and publish codeAI model](https://github.com/blackkhatttt/CodeAI/actions/workflows/publish-model.yml) y selecciona **Run workflow**.
 
-1. Añade un dataset propio y revisado en `data/train.jsonl` (una entrada JSON por línea).
-2. Abre **Actions → Train and publish codeAI ONNX model → Run workflow**.
-3. Elige dataset, épocas, batch size, learning rate y un tag de release único.
-4. Espera a que termine el entrenamiento, la exportación y la prueba de inferencia ONNX Runtime.
-5. Abre **Releases** en GitHub y descarga `codeai-small.onnx`.
-6. En Android, abre codeAI Chat → AI Studio → Importar modelo ONNX.
+Valores iniciales de prueba para Nova:
 
-El workflow no publica un modelo aleatorio ni usa el pequeño dataset de ejemplo por defecto: exige que exista el dataset indicado. La calidad del modelo dependerá de la cantidad, calidad y permisos de los datos. El runner estándar usa CPU; GitHub no garantiza GPU.
+| Campo | Valor |
+|---|---|
+| Model name | Nova |
+| Model version | 0.1.0 |
+| Dataset | data/train.example.jsonl |
+| Epochs | 3 |
+| Batch size | 2 |
+| Learning rate | 0.0003 |
+| Max sequence length | 128 |
 
-## Entrenar con GitHub Actions
+El dataset de ejemplo sirve para comprobar el pipeline; no es suficiente para producir un asistente de programación competente. Antes de entrenar un modelo útil, añade un dataset propio, revisado y con permisos de uso.
 
-1. Sube el dataset JSONL al repositorio (por ejemplo, data/train.jsonl).
-2. Abre Actions del repositorio.
-3. Selecciona **Train codeAI Neural Core** y pulsa **Run workflow**.
-4. Indica la ruta del dataset y los parámetros.
-5. Al terminar, abre la ejecución y descarga el artefacto codeai-trained-models-....
-6. Descomprime el ZIP y copia codeai-github.onnx al dispositivo.
-7. En codeAI Chat abre AI Studio e importa el ONNX.
+El workflow valida los datos, entrena en CPU, guarda un checkpoint, exporta ONNX, valida el grafo y ejecuta una prueba de inferencia. Después publica una GitHub Release con cuatro archivos:
 
-El workflow utiliza CPU de GitHub-hosted runners. No ofrece una GPU garantizada ni entrenamiento ilimitado; los límites dependen del plan y de GitHub. El workflow solo lee datasets ya guardados en el repositorio, no archivos privados del teléfono.
+- `codeai-nova-0.1.0.onnx`: modelo para inferencia.
+- `codeai-nova-0.1.0.pt`: checkpoint PyTorch con configuración y metadatos.
+- `codeai-nova-0.1.0.json`: manifiesto de versión y entrenamiento.
+- `codeai-nova-0.1.0.onnx.sha256`: checksum SHA-256.
 
-## Entrenar desde Termux (experimental)
+Los nombres cambian automáticamente según familia y versión.
 
-PyTorch no suele instalarse directamente en el entorno nativo de Termux. La ruta propuesta usa Ubuntu dentro de proot y solo funcionará si existe una distribución/wheel de PyTorch compatible con la arquitectura y versión de Python del dispositivo. Es un entrenamiento diminuto de prueba, lento y limitado por RAM, temperatura y batería.
+## Registro de entrenamiento
 
-En Termux:
+El manifiesto JSON registra:
 
-    pkg update
-    pkg install git proot-distro
-    proot-distro install ubuntu
-    proot-distro login ubuntu
+- Identidad y versión del modelo.
+- Fecha de entrenamiento y commit de Git.
+- ID y número de ejecución de Actions.
+- Archivos del dataset y su SHA-256.
+- Número de registros y bloques de entrenamiento.
+- Épocas, batch size, learning rate y dispositivo.
+- Configuración del Transformer.
+- Loss promedio por época.
+- Configuración del tokenizer.
+- Checksum del archivo ONNX y nombres de los artefactos.
 
-Dentro de Ubuntu:
+El checkpoint PyTorch incluye el mismo manifiesto junto a `config` y `state_dict`. Esto permite auditar qué se entrenó y con qué configuración. El workflow actual empieza desde pesos inicializados; no continúa automáticamente desde un checkpoint anterior.
 
-    apt update
-    apt install -y python3 python3-venv python3-pip git
-    git clone https://github.com/blackkhatttt/CodeAI.git
-    cd CodeAI
-    python3 -m venv .venv
-    source .venv/bin/activate
-    python3 -m pip install --upgrade pip
+## Criterios antes de declarar una versión estable
 
-Instala una versión de PyTorch compatible con tu Ubuntu/ARM64 siguiendo el selector oficial de PyTorch. Después ejecuta:
+1. Dataset revisado, legal y sin secretos ni datos personales.
+2. Entrenamiento completado sin errores.
+3. ONNX válido y prueba de inferencia superada.
+4. Pruebas de calidad separadas del loss de entrenamiento.
+5. Pruebas de regresión y compatibilidad con el runtime Android.
+6. Revisión del tamaño, latencia y memoria en dispositivos objetivo.
 
-    bash scripts/train-termux.sh data/train.example.jsonl 2 1
+Una ejecución verde confirma que el pipeline terminó y el modelo puede ejecutarse; no demuestra por sí sola que sus respuestas sean correctas o útiles.
 
-Si no hay wheel compatible, usa GitHub Actions o una PC; no se recomienda compilar PyTorch entero en el teléfono.
+## Limitaciones actuales
 
-## Entrenar en PC
-
-Instala PyTorch apropiado para tu hardware y luego:
-
-    python -m pip install -r requirements-ai.txt
-    python -m ai_core.train --data data/train.jsonl --epochs 3
-
-Los parámetros ajustables incluyen --batch-size, --lr, --max-seq-len, --d-model, --layers y --heads.
-
-## Exportar e importar
-
-    python -m ai_core.export_onnx --checkpoint models/codeai-small.pt --out models/codeai-small.onnx
-
-En codeAI Chat abre AI Studio e importa el archivo ONNX.
-
-## Probar chat y guardar correcciones
-
-    python -m ai_core.chat --model models/codeai-small.pt
-
-Las correcciones aprobadas se guardan como datos; no cambian los pesos hasta ejecutar otro entrenamiento.
-
-## Arquitectura híbrida
-
-- GitHub Actions: entrenamiento remoto CPU y entrega de checkpoints como artefactos temporales.
-- Termux/Ubuntu: pruebas pequeñas en CPU cuando PyTorch ARM64 sea compatible.
-- PC: opción recomendada para entrenamientos más grandes.
-- Android: inferencia local ONNX; el entrenamiento de modelos grandes no es realista en la mayoría de teléfonos.
-
-El motor no llama APIs externas.
+- Runner estándar de GitHub Actions con CPU; no se garantiza GPU.
+- El entrenamiento desde cero con el pequeño Transformer actual es experimental.
+- El export ONNX requiere una arquitectura/tokenizer compatibles con el runtime Android actual.
+- La evaluación de calidad avanzada y el entrenamiento incremental/reanudación todavía no están automatizados.
+- Los artefactos publicados en Releases son públicos si el repositorio es público.
