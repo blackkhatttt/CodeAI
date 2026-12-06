@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         loadInbox()
         handleIncomingIntent(intent)
         setContent {
-            UniCodeAIApp(
+            UniUniCodeAIApp(
                 files = inbox,
                 onImport = { importUris(it) },
                 onShare = { shareFile(it) },
@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UniCodeAIApp(
+fun UniUniCodeAIApp(
     files: List<ImportedFile>,
     onImport: (List<Uri>) -> Unit,
     onShare: (ImportedFile) -> Unit,
