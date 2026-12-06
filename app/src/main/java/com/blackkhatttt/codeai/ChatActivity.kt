@@ -130,6 +130,10 @@ class ChatActivity : ComponentActivity() {
                     ?: throw IllegalStateException("La Release \${releaseTag} no contiene ningún modelo ONNX.")
 
                 val assetName = matchingAsset.optString("name")
+                val tokenizerAssetName = assetName.removeSuffix(".onnx") + ".tokenizer.json"
+                val tokenizerAsset = (0 until assets.length())
+                    .map { assets.getJSONObject(it) }
+                    .firstOrNull { it.optString("name") == tokenizerAssetName }
                 val assetUrl = matchingAsset.optString("browser_download_url")
                     .takeIf { it.startsWith("https://github.com/blackkhatttt/UniCodeAI/releases/download/") }
                     ?: throw IllegalStateException("GitHub no proporcionó una URL oficial válida.")
@@ -175,6 +179,49 @@ class ChatActivity : ComponentActivity() {
 
                     val testEnvironment = ai.onnxruntime.OrtEnvironment.getEnvironment()
                     testEnvironment.createSession(temporary.absolutePath).use { }
+
+                    val tokenizerDestination = File(directory, "codeai-model.onnx.tokenizer.json")
+                    val tokenizerTemporary = File(directory, "codeai-model.onnx.tokenizer.tmp")
+                    if (tokenizerAsset != null) {
+                        val tokenizerUrl = tokenizerAsset.optString("browser_download_url")
+                            .takeIf { it.startsWith("https://github.com/blackkhatttt/UniCodeAI/releases/download/") }
+                            ?: throw IllegalStateException("GitHub no proporcionó la URL oficial del tokenizer.")
+                        val tokenizerSize = tokenizerAsset.optLong("size", -1L)
+                        if (tokenizerSize <= 0L || tokenizerSize > 10L * 1024L * 1024L) {
+                            throw IllegalStateException("Tamaño del tokenizer BPE no válido.")
+                        }
+                        val tokenizerConnection = (URL(tokenizerUrl).openConnection() as HttpURLConnection).apply {
+                            instanceFollowRedirects = true
+                            connectTimeout = 20000
+                            readTimeout = 30000
+                            setRequestProperty("User-Agent", "UniCodeAI-Android")
+                        }
+                        try {
+                            if (tokenizerConnection.responseCode !in 200..299) {
+                                throw IllegalStateException("No se pudo descargar el tokenizer BPE.")
+                            }
+                            tokenizerConnection.inputStream.use { input ->
+                                tokenizerTemporary.outputStream().buffered().use { output -> input.copyTo(output) }
+                            }
+                        } finally {
+                            tokenizerConnection.disconnect()
+                        }
+                        if (!tokenizerTemporary.exists() || tokenizerTemporary.length() != tokenizerSize) {
+                            throw IllegalStateException("Descarga incompleta del tokenizer BPE.")
+                        }
+                        val tokenizerJson = JSONObject(tokenizerTemporary.readText(Charsets.UTF_8))
+                        if (tokenizerJson.optString("type") != "byte_bpe" ||
+                            tokenizerJson.optInt("vocab_size", -1) < 259) {
+                            throw IllegalStateException("El tokenizer BPE descargado no es válido.")
+                        }
+                        if (!tokenizerTemporary.renameTo(tokenizerDestination)) {
+                            tokenizerTemporary.delete()
+                            throw IllegalStateException("No se pudo instalar el tokenizer BPE.")
+                        }
+                    } else {
+                        // Older 259-token releases use the built-in byte-level tokenizer.
+                        tokenizerDestination.delete()
+                    }
 
                     backup.delete()
                     if (destination.exists() && !destination.renameTo(backup)) {
