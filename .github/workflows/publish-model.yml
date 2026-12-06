@@ -16,22 +16,22 @@ on:
       model_version:
         description: "Versión semántica (MAJOR.MINOR.PATCH)"
         required: true
-        default: "0.3.1"
+        default: "0.4.0"
         type: string
       dataset_path:
         description: "Ruta a un dataset JSONL revisado dentro del repositorio"
         required: true
-        default: "data/nova-v0.3.0.jsonl"
+        default: "data/nova-v0.4.0.jsonl"
         type: string
       eval_dataset_path:
         description: "Dataset independiente de evaluación JSONL"
         required: true
-        default: "data/nova-eval-v0.3.0.jsonl"
+        default: "data/nova-eval-v0.4.0.jsonl"
         type: string
       epochs:
         description: "Número de épocas"
         required: true
-        default: "30"
+        default: "50"
         type: string
       batch_size:
         description: "Tamaño de lote"
@@ -155,6 +155,8 @@ jobs:
             --eval-data "$EVAL_DATASET_PATH" \
             --out "models/$BASE.pt" \
             --metadata-out "models/$BASE.json" \
+            --tokenizer-out "models/$BASE.tokenizer.json" \
+            --vocab-size 768 \
             --epochs "$EPOCHS" \
             --batch-size "$BATCH_SIZE" \
             --lr "$LEARNING_RATE" \
@@ -166,14 +168,18 @@ jobs:
         run: |
           python -m ai_core.export_onnx --checkpoint "models/$BASE.pt" --out "models/$BASE.onnx"
           python - <<'PY'
-          import os, onnx, numpy as np, onnxruntime as ort
+          import json, os, onnx, numpy as np, onnxruntime as ort
           base = os.environ["BASE"]
           path = f"models/{base}.onnx"
+          manifest = json.loads(open(f"models/{base}.json", encoding="utf-8").read())
+          tokenizer = json.loads(open(f"models/{base}.tokenizer.json", encoding="utf-8").read())
+          expected_vocab = int(manifest["model_config"]["vocab_size"])
+          assert tokenizer["type"] == "byte_bpe" and tokenizer["vocab_size"] == expected_vocab
           onnx.checker.check_model(onnx.load(path))
           session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
           output = session.run(None, {"input_ids": np.array([[1, 75, 3]], dtype=np.int64)})[0]
-          assert output.ndim == 3 and output.shape[0] == 1 and output.shape[2] == 259, output.shape
-          print("ONNX checker e inferencia correctos:", output.shape)
+          assert output.ndim == 3 and output.shape[0] == 1 and output.shape[2] == expected_vocab, (output.shape, expected_vocab)
+          print("ONNX + tokenizer BPE validados:", output.shape, "vocab:", expected_vocab)
           PY
 
       - name: Add checksum and release metadata
@@ -203,6 +209,7 @@ jobs:
             models/${{ steps.identity.outputs.base }}.onnx
             models/${{ steps.identity.outputs.base }}.pt
             models/${{ steps.identity.outputs.base }}.json
+            models/${{ steps.identity.outputs.base }}.tokenizer.json
             models/${{ steps.identity.outputs.base }}.onnx.sha256
           if-no-files-found: error
 
@@ -218,4 +225,5 @@ jobs:
             models/${{ steps.identity.outputs.base }}.onnx
             models/${{ steps.identity.outputs.base }}.pt
             models/${{ steps.identity.outputs.base }}.json
+            models/${{ steps.identity.outputs.base }}.tokenizer.json
             models/${{ steps.identity.outputs.base }}.onnx.sha256
