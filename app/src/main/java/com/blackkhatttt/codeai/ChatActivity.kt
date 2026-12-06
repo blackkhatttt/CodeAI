@@ -90,10 +90,10 @@ class ChatActivity : ComponentActivity() {
     }
 
     private fun downloadLatestModel() {
-        Toast.makeText(this, "Buscando el último modelo de codeAI…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Buscando el último modelo de UniCodeAI…", Toast.LENGTH_SHORT).show()
         Thread {
             try {
-                val apiConnection = (URL("https://api.github.com/repos/blackkhatttt/CodeAI/releases/latest")
+                val apiConnection = (URL("https://api.github.com/repos/blackkhatttt/UniCodeAI/releases/latest")
                     .openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15000
@@ -131,7 +131,7 @@ class ChatActivity : ComponentActivity() {
 
                 val assetName = matchingAsset.optString("name")
                 val assetUrl = matchingAsset.optString("browser_download_url")
-                    .takeIf { it.startsWith("https://github.com/blackkhatttt/CodeAI/releases/download/") }
+                    .takeIf { it.startsWith("https://github.com/blackkhatttt/UniCodeAI/releases/download/") }
                     ?: throw IllegalStateException("GitHub no proporcionó una URL oficial válida.")
                 val expectedSize = matchingAsset.optLong("size", -1L)
                 val expectedDigest = matchingAsset.optString("digest").removePrefix("sha256:")
@@ -212,10 +212,10 @@ class ChatActivity : ComponentActivity() {
                         publicCopyMessage = "\nCopia visible: Descargas/codeAI/\${assetName}"
                     } catch (exportError: Exception) {
                         downloadUri?.let { contentResolver.delete(it, null, null) }
-                        publicCopyMessage = "\nEl modelo quedó instalado en codeAI, pero no se pudo copiar a Descargas: \${exportError.message}"
+                        publicCopyMessage = "\nEl modelo quedó instalado en UniCodeAI, pero no se pudo copiar a Descargas: \${exportError.message}"
                     }
                 } else {
-                    publicCopyMessage = "\nGuardado en el almacenamiento interno de codeAI (Android anterior a 10)."
+                    publicCopyMessage = "\nGuardado en el almacenamiento interno de UniCodeAI (Android anterior a 10)."
                 }
 
                 runOnUiThread {
@@ -287,7 +287,7 @@ private fun ChatScreen(
                 TopAppBar(
                     title = {
                         Column {
-                            Text("codeAI Chat", fontWeight = FontWeight.Bold)
+                            Text("UniCodeAI Chat", fontWeight = FontWeight.Bold)
                             Text(modelName ?: "Sin modelo cargado", style = MaterialTheme.typography.labelSmall)
                         }
                     },
@@ -313,7 +313,7 @@ private fun ChatScreen(
                             IconButton(onClick = onAttach) { Icon(Icons.Default.AttachFile, contentDescription = "Adjuntar archivo") }
                             OutlinedTextField(
                                 value = input, onValueChange = { input = it },
-                                modifier = Modifier.weight(1f), placeholder = { Text("Pregunta a codeAI...") }, maxLines = 5
+                                modifier = Modifier.weight(1f), placeholder = { Text("Pregunta a UniCodeAI...") }, maxLines = 5
                             )
                             IconButton(enabled = input.isNotBlank() && !busy, onClick = {
                                 val question = input.trim()
@@ -349,7 +349,7 @@ private fun ChatScreen(
                             ) { Text(message.text, Modifier.padding(12.dp)) }
                         }
                     }
-                    if (busy) item { Text("codeAI está generando…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (busy) item { Text("UniCodeAI está generando…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
