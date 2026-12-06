@@ -201,7 +201,7 @@ def main():
             eval_generated = model.generate(eval_tensor, max_new_tokens=96, temperature=0.8, top_k=1)
         actual = tokenizer.decode(eval_generated[0, eval_tensor.shape[1]:].cpu().tolist()).strip()
         generation_evaluation.append({
-            "prompt": eval_prefix.replace("### Pregunta\\n", "").replace("\\n### Respuesta\\n", ""),
+            "prompt": eval_prefix.replace("### Pregunta", "").replace("### Respuesta", "").replace(chr(10), " ").strip(),
             "expected": expected_answer[:240],
             "generated": actual[:240],
         })
