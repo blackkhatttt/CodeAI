@@ -16,12 +16,17 @@ on:
       model_version:
         description: "Versión semántica (MAJOR.MINOR.PATCH)"
         required: true
-        default: "0.2.0"
+        default: "0.3.0"
         type: string
       dataset_path:
         description: "Ruta a un dataset JSONL revisado dentro del repositorio"
         required: true
         default: "data/nova-v0.2.0.jsonl"
+        type: string
+      eval_dataset_path:
+        description: "Dataset independiente de evaluación JSONL"
+        required: true
+        default: "data/nova-eval-v0.3.0.jsonl"
         type: string
       epochs:
         description: "Número de épocas"
@@ -67,10 +72,12 @@ jobs:
           MODEL_NAME: ${{ inputs.model_name }}
           MODEL_VERSION: ${{ inputs.model_version }}
           DATASET_PATH: ${{ inputs.dataset_path }}
+          EVAL_DATASET_PATH: ${{ inputs.eval_dataset_path }}
           EPOCHS: ${{ inputs.epochs }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           LEARNING_RATE: ${{ inputs.learning_rate }}
           MAX_SEQ_LEN: ${{ inputs.max_seq_len }}
+      EVAL_DATASET_PATH: ${{ inputs.eval_dataset_path }}
         run: |
           python - <<'PY'
           import json, os, re
@@ -88,8 +95,21 @@ jobs:
                   raise SystemExit(f"Registro JSONL inválido en línea {line_no}")
               count += 1
           if count < 30:
-              raise SystemExit(f"Dataset insuficiente: {count} registros; Nova 0.2.0 requiere al menos 30")
-          print(f"Dataset validado: {count} registros | {dataset}")
+              raise SystemExit(f"Dataset de entrenamiento insuficiente: {count} registros; se requieren al menos 30")
+          eval_path = (root / os.environ["EVAL_DATASET_PATH"]).resolve()
+          if not eval_path.is_relative_to(root) or not eval_path.is_file() or eval_path.suffix.lower() != ".jsonl":
+              raise SystemExit("eval_dataset_path debe ser un .jsonl dentro del repositorio")
+          eval_count = 0
+          for line_no, line in enumerate(eval_path.read_text(encoding="utf-8").splitlines(), 1):
+              if not line.strip():
+                  continue
+              row = json.loads(line)
+              if not isinstance(row, dict) or not ("text" in row or ("prompt" in row and "response" in row)):
+                  raise SystemExit(f"Registro de evaluación inválido en línea {line_no}")
+              eval_count += 1
+          if eval_count < 10:
+              raise SystemExit(f"Evaluación insuficiente: {eval_count} registros; se requieren al menos 10")
+          print(f"Train validado: {count} registros | Eval: {eval_count} | {dataset} | {eval_path}")
           if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", os.environ["MODEL_VERSION"]):
               raise SystemExit("MODEL_VERSION debe tener formato MAJOR.MINOR.PATCH")
           if os.environ["MODEL_NAME"] not in {"Nova", "Zun", "Moonlet", "Blackhole"}:
@@ -117,6 +137,7 @@ jobs:
           MODEL_NAME: ${{ inputs.model_name }}
           MODEL_VERSION: ${{ inputs.model_version }}
           DATASET_PATH: ${{ inputs.dataset_path }}
+          EVAL_DATASET_PATH: ${{ inputs.eval_dataset_path }}
           EPOCHS: ${{ inputs.epochs }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           LEARNING_RATE: ${{ inputs.learning_rate }}
@@ -127,6 +148,7 @@ jobs:
             --model-name "$MODEL_NAME" \
             --model-version "$MODEL_VERSION" \
             --data "$DATASET_PATH" \
+            --eval-data "$EVAL_DATASET_PATH" \
             --out "models/$BASE.pt" \
             --metadata-out "models/$BASE.json" \
             --epochs "$EPOCHS" \
