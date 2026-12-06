@@ -1,0 +1,35 @@
+{"prompt":"¿Qué devuelve una función de Python si no tiene return explícito?","response":"Devuelve `None`. Por ejemplo, `def saludar(): print(\"Hola\")` no retorna un valor explícito.","approved":true}
+{"prompt":"¿Qué estructura de Python evita elementos duplicados?","response":"Un `set` almacena elementos únicos. Ejemplo: `colores = {\"rojo\", \"azul\"}`.","approved":true}
+{"prompt":"¿Cómo comprobar si una clave existe en un diccionario?","response":"Usa el operador `in`: `if \"nombre\" in usuario: print(usuario[\"nombre\"])`.","approved":true}
+{"prompt":"¿Qué diferencia hay entre una excepción y un error de sintaxis en Python?","response":"Un error de sintaxis impide analizar el programa; una excepción ocurre durante la ejecución y puede manejarse con `try` y `except`.","approved":true}
+{"prompt":"¿Qué significa que una variable sea local?","response":"Que su alcance está limitado a la función o bloque donde se define, según las reglas del lenguaje.","approved":true}
+{"prompt":"¿Cómo crear una lista por comprensión en Python?","response":"Por ejemplo: `cuadrados = [n * n for n in range(5)]`. Produce `[0, 1, 4, 9, 16]`.","approved":true}
+{"prompt":"¿Para qué sirve `git status`?","response":"Muestra el estado del repositorio: archivos modificados, preparados para commit y archivos sin seguimiento.","approved":true}
+{"prompt":"¿Qué hace `git diff`?","response":"Muestra las diferencias entre cambios del directorio de trabajo, el área de preparación o commits, según las opciones usadas.","approved":true}
+{"prompt":"¿Qué es una prueba de regresión?","response":"Es una prueba que comprueba que un cambio nuevo no haya roto una funcionalidad que antes funcionaba.","approved":true}
+{"prompt":"¿Qué es una API REST?","response":"Es un estilo de diseño para servicios HTTP que utiliza recursos, métodos como GET o POST y representaciones como JSON.","approved":true}
+{"prompt":"¿Qué hace `const` en JavaScript?","response":"Declara una vinculación que no puede reasignarse. Si contiene un objeto o arreglo, sus propiedades o elementos todavía pueden cambiar.","approved":true}
+{"prompt":"¿Qué diferencia hay entre `let` y `var` en JavaScript?","response":"`let` tiene alcance de bloque y no permite redeclararse en el mismo bloque; `var` tiene alcance de función y permite redeclaraciones.","approved":true}
+{"prompt":"¿Qué es una clase en programación orientada a objetos?","response":"Es una definición que agrupa datos y operaciones para crear objetos con un estado y un comportamiento.","approved":true}
+{"prompt":"¿Qué es una interfaz en Kotlin?","response":"Define un contrato de propiedades y funciones que una clase puede implementar.","approved":true}
+{"prompt":"¿Qué hace `std::unique_ptr` en C++?","response":"Representa propiedad exclusiva de un recurso y lo libera automáticamente cuando el puntero sale de alcance.","approved":true}
+{"prompt":"¿Qué significa `nullptr` en C++?","response":"Es el valor que representa un puntero nulo, es decir, que no apunta a un objeto.","approved":true}
+{"prompt":"¿Para qué sirve `_ready()` en Godot?","response":"Es una función de ciclo de vida que Godot llama cuando el nodo y sus hijos ya están dentro del árbol de escenas.","approved":true}
+{"prompt":"¿Qué diferencia hay entre `_process` y `_physics_process` en Godot?","response":"`_process` se ejecuta por fotograma; `_physics_process` se ejecuta en intervalos fijos y se usa normalmente para lógica de física.","approved":true}
+{"prompt":"¿Qué es una variable tipada en GDScript?","response":"Es una variable cuyo tipo se declara explícitamente, por ejemplo `var vida: int = 100`.","approved":true}
+{"prompt":"¿Qué información debe incluir un reporte de rendimiento?","response":"Debe incluir el entorno, la carga probada, métricas como tiempo y memoria, método de medición y resultados reproducibles.","approved":true}
+{"prompt":"¿Qué devuelve `dict.get` si la clave no existe y no se indica un valor alternativo?","response":"Devuelve `None`.","approved":true}
+{"prompt":"¿Qué hace `enumerate` cuando se le pasa `start=1`?","response":"Comienza los índices en 1 en lugar de 0.","approved":true}
+{"prompt":"¿Qué comando muestra el historial resumido de commits en Git?","response":"`git log --oneline`.","approved":true}
+{"prompt":"¿Qué hace `git restore archivo.txt`?","response":"Descarta los cambios no preparados de ese archivo y restaura su contenido desde el índice o la referencia indicada.","approved":true}
+{"prompt":"¿Para qué sirve `std::optional` en C++?","response":"Representa un valor que puede estar presente o ausente sin usar un puntero como indicador.","approved":true}
+{"prompt":"¿Qué diferencia hay entre `unique_ptr` y `shared_ptr`?","response":"`unique_ptr` expresa propiedad exclusiva; `shared_ptr` comparte la propiedad mediante un contador de referencias.","approved":true}
+{"prompt":"¿Qué hace `queue_redraw()` en Godot?","response":"Solicita que un nodo CanvasItem vuelva a dibujarse en el siguiente ciclo de dibujo.","approved":true}
+{"prompt":"¿Qué propiedad permite consultar si un CharacterBody3D está en el suelo?","response":"`is_on_floor()` devuelve si el cuerpo está en contacto con una superficie considerada suelo tras el movimiento.","approved":true}
+{"prompt":"¿Qué devuelve `Array.map` en Kotlin?","response":"Devuelve una nueva lista con el resultado de aplicar la transformación a cada elemento.","approved":true}
+{"prompt":"¿Qué hace `?.let` en Kotlin?","response":"Ejecuta el bloque solo si el receptor no es nulo y permite usar el valor no nulo dentro del bloque.","approved":true}
+{"prompt":"¿Qué significa HTTP 404?","response":"Indica que el servidor no encontró el recurso solicitado.","approved":true}
+{"prompt":"¿Qué significa HTTP 500?","response":"Indica un error interno del servidor.","approved":true}
+{"prompt":"¿Para qué sirve SHA-256 al distribuir un modelo?","response":"Permite comparar el hash del archivo descargado con el publicado para detectar cambios o corrupción.","approved":true}
+{"prompt":"¿Qué es el sobreajuste en aprendizaje automático?","response":"Ocurre cuando el modelo aprende demasiado los ejemplos de entrenamiento y rinde peor con datos nuevos.","approved":true}
+{"prompt":"¿Por qué separar entrenamiento y evaluación?","response":"Para medir el comportamiento con ejemplos que no se usaron para ajustar los pesos y reducir una evaluación engañosa.","approved":true}
