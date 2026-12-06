@@ -1,4 +1,4 @@
-name: Build codeAI Desktop (Ubuntu AppImage)
+name: Build UniCodeAI Desktop (Ubuntu AppImage)
 
 on:
   push:
@@ -49,18 +49,18 @@ jobs:
           cat > AppDir/AppRun <<'EOF'
           #!/bin/sh
           HERE="$(dirname "$(readlink -f "$0")")"
-          APP="$(find "$HERE/opt" -type f -path '*/bin/codeai-desktop' -print -quit)"
+          APP="$(find "$HERE/opt" -type f -path '*/bin/unicodeai-desktop' -print -quit)"
           if [ -z "$APP" ]; then
             APP="$(find "$HERE/opt" -type f -perm -111 | head -n 1)"
           fi
           exec "$APP" "$@"
           EOF
           chmod +x AppDir/AppRun
-          cat > AppDir/codeai-desktop.desktop <<'EOF'
+          cat > AppDir/unicodeai-desktop.desktop <<'EOF'
           [Desktop Entry]
           Type=Application
-          Name=codeAI Desktop
-          Exec=codeai-desktop
+          Name=UniCodeAI Desktop
+          Exec=unicodeai-desktop
           Categories=Development;IDE;
           Terminal=false
           EOF
@@ -77,17 +77,17 @@ jobs:
           open('AppDir/codeai.png', 'wb').write(png)
           PY
           ln -sf codeai.png AppDir/.DirIcon
-          sed -i '/^Categories=/a Icon=codeai' AppDir/codeai-desktop.desktop
+          sed -i '/^Categories=/a Icon=codeai' AppDir/unicodeai-desktop.desktop
 
       - name: Build AppImage
         run: |
           wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
           chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir codeAI-Desktop-0.2.0-x86_64.AppImage
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir UniCodeAI-Desktop-0.2.0-x86_64.AppImage
 
       - name: Upload AppImage
         uses: actions/upload-artifact@v4
         with:
-          name: codeAI-Desktop-Ubuntu-AppImage
-          path: codeAI-Desktop-0.2.0-x86_64.AppImage
+          name: UniCodeAI-Desktop-Ubuntu-AppImage
+          path: UniCodeAI-Desktop-0.2.0-x86_64.AppImage
           if-no-files-found: error
