@@ -193,12 +193,16 @@ jobs:
           base, tag = os.environ["BASE"], os.environ["TAG"]
           model_path = Path(f"models/{base}.onnx")
           digest = hashlib.sha256(model_path.read_bytes()).hexdigest()
+          tokenizer_path = Path(f"models/{base}.tokenizer.json")
+          tokenizer_digest = hashlib.sha256(tokenizer_path.read_bytes()).hexdigest()
           metadata_path = Path(f"models/{base}.json")
           metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
           metadata.update({"release_tag": tag, "onnx_file": model_path.name,
-                           "checkpoint_file": f"{base}.pt", "onnx_sha256": digest})
+                           "checkpoint_file": f"{base}.pt", "onnx_sha256": digest,
+                           "tokenizer_file": tokenizer_path.name, "tokenizer_sha256": tokenizer_digest})
           metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
           Path(f"models/{base}.onnx.sha256").write_text(f"{digest}  {model_path.name}\n", encoding="utf-8")
+          Path(f"models/{base}.tokenizer.json.sha256").write_text(f"{tokenizer_digest}  {tokenizer_path.name}\n", encoding="utf-8")
           PY
 
       - name: Upload candidate model for review
