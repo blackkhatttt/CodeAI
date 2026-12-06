@@ -90,7 +90,7 @@ jobs:
               count += 1
           if count == 0:
               raise SystemExit("El dataset no contiene registros")
-          if not re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", os.environ["MODEL_VERSION"]):
+          if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", os.environ["MODEL_VERSION"]):
               raise SystemExit("MODEL_VERSION debe tener formato MAJOR.MINOR.PATCH")
           if os.environ["MODEL_NAME"] not in {"Nova", "Zun", "Moonlet", "Blackhole"}:
               raise SystemExit("Familia de modelo no permitida")
@@ -166,8 +166,8 @@ jobs:
           metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
           metadata.update({"release_tag": tag, "onnx_file": model_path.name,
                            "checkpoint_file": f"{base}.pt", "onnx_sha256": digest})
-          metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
-          Path(f"models/{base}.onnx.sha256").write_text(f"{digest}  {model_path.name}\\n", encoding="utf-8")
+          metadata_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          Path(f"models/{base}.onnx.sha256").write_text(f"{digest}  {model_path.name}\n", encoding="utf-8")
           PY
 
       - name: Publish immutable GitHub Release
