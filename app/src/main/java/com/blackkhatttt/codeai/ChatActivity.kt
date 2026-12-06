@@ -1,6 +1,10 @@
 package com.blackkhatttt.codeai
 
 import android.net.Uri
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -25,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.io.File
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -87,8 +93,8 @@ class ChatActivity : ComponentActivity() {
         Toast.makeText(this, "Buscando el último modelo de codeAI…", Toast.LENGTH_SHORT).show()
         Thread {
             try {
-                val api = URL("https://api.github.com/repos/blackkhatttt/CodeAI/releases/latest")
-                val apiConnection = (api.openConnection() as HttpURLConnection).apply {
+                val apiConnection = (URL("https://api.github.com/repos/blackkhatttt/CodeAI/releases/latest")
+                    .openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15000
                     readTimeout = 20000
@@ -97,17 +103,16 @@ class ChatActivity : ComponentActivity() {
                 }
                 val releaseJson = try {
                     if (apiConnection.responseCode !in 200..299) {
-                        throw IllegalStateException("GitHub respondió HTTP ${apiConnection.responseCode}. Todavía no hay una Release publicada.")
+                        throw IllegalStateException("GitHub respondió HTTP \${apiConnection.responseCode}.")
                     }
                     apiConnection.inputStream.bufferedReader().use { it.readText() }
                 } finally {
                     apiConnection.disconnect()
                 }
+
                 val release = JSONObject(releaseJson)
                 val assets = release.getJSONArray("assets")
                 val releaseTag = release.optString("tag_name")
-                // Model assets are versioned, for example codeai-nova-0.2.0.onnx.
-                // Do not hardcode the legacy codeai-small.onnx filename.
                 val modelAssets = (0 until assets.length())
                     .map { assets.getJSONObject(it) }
                     .filter { asset ->
@@ -122,48 +127,109 @@ class ChatActivity : ComponentActivity() {
                         tag.isNotBlank() && name.contains(tag.replace("-v", "-"), ignoreCase = true)
                     }
                 } ?: modelAssets.firstOrNull()
-                val assetUrl = matchingAsset?.optString("browser_download_url")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("La última Release ($releaseTag) no contiene un modelo ONNX codeAI compatible.")
-                if (!assetUrl.startsWith("https://github.com/blackkhatttt/CodeAI/releases/download/")) {
-                    throw IllegalStateException("La URL del modelo no pertenece a las Releases oficiales.")
+                    ?: throw IllegalStateException("La Release \${releaseTag} no contiene ningún modelo ONNX.")
+
+                val assetName = matchingAsset.optString("name")
+                val assetUrl = matchingAsset.optString("browser_download_url")
+                    .takeIf { it.startsWith("https://github.com/blackkhatttt/CodeAI/releases/download/") }
+                    ?: throw IllegalStateException("GitHub no proporcionó una URL oficial válida.")
+                val expectedSize = matchingAsset.optLong("size", -1L)
+                val expectedDigest = matchingAsset.optString("digest").removePrefix("sha256:")
+                if (expectedSize <= 0L) throw IllegalStateException("GitHub no informó el tamaño del modelo.")
+                if (expectedSize > 1024L * 1024L * 1024L) {
+                    throw IllegalStateException("El modelo supera el límite de descarga de 1 GB.")
                 }
-                val connection = (URL(assetUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20000
-                    readTimeout = 60000
-                    setRequestProperty("User-Agent", "codeAI-Android")
-                }
+
                 val directory = File(filesDir, "models").apply { mkdirs() }
                 val temporary = File(directory, "codeai-model.onnx.download")
                 val destination = File(directory, "codeai-model.onnx")
+                val backup = File(directory, "codeai-model.onnx.backup")
+                val connection = (URL(assetUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 30000
+                    readTimeout = 120000
+                    setRequestProperty("User-Agent", "codeAI-Android")
+                    setRequestProperty("Accept", "application/octet-stream")
+                }
+
                 try {
                     if (connection.responseCode !in 200..299) {
-                        throw IllegalStateException("No se pudo descargar el modelo: HTTP ${connection.responseCode}")
+                        throw IllegalStateException("GitHub no entregó el archivo: HTTP \${connection.responseCode}.")
                     }
-                    val length = connection.contentLengthLong
-                    if (length > 1024L * 1024L * 1024L) {
-                        throw IllegalStateException("El modelo supera el límite de descarga de 1 GB.")
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    connection.inputStream.use { raw ->
+                        DigestInputStream(raw, digest).use { input ->
+                            temporary.outputStream().buffered().use { output -> input.copyTo(output) }
+                        }
                     }
-                    connection.inputStream.use { input ->
-                        temporary.outputStream().use { output -> input.copyTo(output) }
+
+                    if (!temporary.exists() || temporary.length() != expectedSize) {
+                        throw IllegalStateException(
+                            "Descarga incompleta: \${temporary.length()} de \${expectedSize} bytes."
+                        )
                     }
-                    if (temporary.length() < 1024L) throw IllegalStateException("El archivo descargado parece incompleto.")
-                    if (destination.exists() && !destination.delete()) {
-                        throw IllegalStateException("No se pudo reemplazar el modelo anterior.")
+                    val actualDigest = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (expectedDigest.isNotBlank() && !actualDigest.equals(expectedDigest, ignoreCase = true)) {
+                        throw IllegalStateException("La verificación SHA-256 falló. El modelo no se instaló.")
                     }
-                    if (!temporary.renameTo(destination)) throw IllegalStateException("No se pudo guardar el modelo.")
+
+                    val testEnvironment = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    testEnvironment.createSession(temporary.absolutePath).use { }
+
+                    backup.delete()
+                    if (destination.exists() && !destination.renameTo(backup)) {
+                        throw IllegalStateException("No se pudo respaldar el modelo anterior.")
+                    }
+                    if (!temporary.renameTo(destination)) {
+                        if (backup.exists()) backup.renameTo(destination)
+                        throw IllegalStateException("No se pudo mover el modelo descargado a su ubicación final.")
+                    }
+                    backup.delete()
                 } finally {
                     connection.disconnect()
                     temporary.delete()
                 }
+
+                var publicCopyMessage = ""
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    var downloadUri: Uri? = null
+                    try {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, assetName)
+                            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/codeAI")
+                            put(MediaStore.Downloads.IS_PENDING, 1)
+                        }
+                        downloadUri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: throw IllegalStateException("Android no permitió crear el archivo en Descargas.")
+                        contentResolver.openOutputStream(downloadUri, "w")?.use { output ->
+                            destination.inputStream().use { input -> input.copyTo(output) }
+                        } ?: throw IllegalStateException("No se pudo escribir la copia en Descargas.")
+                        val completed = ContentValues().apply {
+                            put(MediaStore.Downloads.IS_PENDING, 0)
+                        }
+                        contentResolver.update(downloadUri, completed, null, null)
+                        publicCopyMessage = "\nCopia visible: Descargas/codeAI/\${assetName}"
+                    } catch (exportError: Exception) {
+                        downloadUri?.let { contentResolver.delete(it, null, null) }
+                        publicCopyMessage = "\nEl modelo quedó instalado en codeAI, pero no se pudo copiar a Descargas: \${exportError.message}"
+                    }
+                } else {
+                    publicCopyMessage = "\nGuardado en el almacenamiento interno de codeAI (Android anterior a 10)."
+                }
+
                 runOnUiThread {
                     modelPath = destination.absolutePath
                     getPreferences(MODE_PRIVATE).edit().putString("onnx_model_path", modelPath).apply()
-                    Toast.makeText(this, "Modelo ONNX descargado e instalado.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this,
+                        "Modelo \${releaseTag} descargado, verificado e instalado.\${publicCopyMessage}",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    Toast.makeText(this, "No se pudo descargar: ${error.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Descarga no completada: \${error.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
