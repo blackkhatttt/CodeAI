@@ -191,6 +191,22 @@ def main():
         raise RuntimeError("Prueba BPE fallida: la generación está vacía o contiene UTF-8 inválido.")
     print(f"Prueba de generación BPE: {generated_text[:240]!r}")
 
+    # Human-reviewable generations from prompts held out of gradient updates.
+    generation_evaluation = []
+    for eval_prefix, expected_answer in eval_records[:8]:
+        eval_prompt = [1] + tokenizer.encode(eval_prefix, add_special_tokens=False)
+        eval_prompt = eval_prompt[-(args.max_seq_len - 1):]
+        eval_tensor = torch.tensor([eval_prompt], dtype=torch.long, device=device)
+        with torch.no_grad():
+            eval_generated = model.generate(eval_tensor, max_new_tokens=96, temperature=0.8, top_k=1)
+        actual = tokenizer.decode(eval_generated[0, eval_tensor.shape[1]:].cpu().tolist()).strip()
+        generation_evaluation.append({
+            "prompt": eval_prefix.replace("### Pregunta\\n", "").replace("\\n### Respuesta\\n", ""),
+            "expected": expected_answer[:240],
+            "generated": actual[:240],
+        })
+        print(f"Eval generación | esperado={expected_answer[:100]!r} | generado={actual[:160]!r}", flush=True)
+
     tokenizer_path = Path(args.tokenizer_out)
     tokenizer.save(tokenizer_path)
     metadata = {
@@ -210,6 +226,7 @@ def main():
             "seed": args.seed, "device": device,
             "epoch_average_losses": epoch_losses, "epoch_eval_losses": eval_losses,
             "generation_probe": generated_text[:240],
+            "generation_evaluation": generation_evaluation,
         },
         "model_config": config.to_dict(),
         "tokenizer": {"type": "byte_bpe", "file": tokenizer_path.name,
