@@ -251,8 +251,10 @@ class ChatActivity : ComponentActivity() {
             callback("Todavía no has importado un modelo ONNX. Abre AI Studio y descarga el último modelo de GitHub o importa uno propio.")
             return
         }
+        // Keep the exact prompt markers used by ai_core.train.InstructionDataset.
+        // The previous extra instruction header was never present in training data.
         val context = if (useProjectContext && attachedText.isNotBlank()) "\n\n### Archivo adjunto / contexto\n$attachedText" else ""
-        val fullPrompt = "### Instrucción\nResponde como asistente de programación.\n### Pregunta\n$prompt$context\n### Respuesta\n"
+        val fullPrompt = "### Pregunta\n$prompt$context\n### Respuesta\n"
         Thread {
             val answer = try {
                 LocalModelRunner(selectedModel).use { it.generate(fullPrompt) }
