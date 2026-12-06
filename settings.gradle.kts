@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "codeAI"
-include(":app")
+include(":app", ":desktop")
