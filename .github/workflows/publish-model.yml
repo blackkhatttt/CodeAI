@@ -31,22 +31,22 @@ on:
       epochs:
         description: "Número de épocas"
         required: true
-        default: "20"
+        default: "30"
         type: string
       batch_size:
         description: "Tamaño de lote"
         required: true
-        default: "4"
+        default: "8"
         type: string
       learning_rate:
         description: "Learning rate"
         required: true
-        default: "0.0002"
+        default: "0.0001"
         type: string
       max_seq_len:
         description: "Longitud máxima de secuencia"
         required: true
-        default: "128"
+        default: "256"
         type: string
 
 permissions:
@@ -77,7 +77,6 @@ jobs:
           BATCH_SIZE: ${{ inputs.batch_size }}
           LEARNING_RATE: ${{ inputs.learning_rate }}
           MAX_SEQ_LEN: ${{ inputs.max_seq_len }}
-      EVAL_DATASET_PATH: ${{ inputs.eval_dataset_path }}
         run: |
           python - <<'PY'
           import json, os, re
