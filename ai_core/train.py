@@ -1,5 +1,6 @@
 """Train UniCodeAI's decoder-only Transformer with a model-specific byte-BPE tokenizer."""
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -151,6 +152,9 @@ def main():
     model = CodeAINeuralCore(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     epoch_losses, eval_losses = [], []
+    best_eval_loss = float('inf')
+    best_epoch = 0
+    best_state = None
 
     print(f"Modelo: UniCodeAI {args.model_name} {args.model_version}")
     print(f"Tokenizer: byte-BPE | vocab={tokenizer.vocab_size} | merges={len(tokenizer.merges)}")
@@ -177,7 +181,16 @@ def main():
         validation_loss = evaluate(model, eval_loader, device)
         epoch_losses.append(average_loss)
         eval_losses.append(validation_loss)
-        print(f"Época {epoch + 1}/{args.epochs} | train_loss={average_loss:.4f} | eval_loss={validation_loss:.4f}", flush=True)
+        if validation_loss < best_eval_loss:
+            best_eval_loss = validation_loss
+            best_epoch = epoch + 1
+            best_state = copy.deepcopy(model.state_dict())
+        print(f"Época {epoch + 1}/{args.epochs} | train_loss={average_loss:.4f} | eval_loss={validation_loss:.4f} | mejor={best_eval_loss:.4f}", flush=True)
+
+    if best_state is None:
+        raise RuntimeError("No se obtuvo un checkpoint válido durante la evaluación.")
+    model.load_state_dict(best_state)
+    print(f"Se restaura el checkpoint de la época {best_epoch} (eval_loss={best_eval_loss:.4f}).", flush=True)
 
     probe_prefix = "### Pregunta\n¿Qué es una variable en Python?\n### Respuesta\n"
     probe_tokens = [1] + tokenizer.encode(probe_prefix, add_special_tokens=False)
@@ -225,6 +238,7 @@ def main():
             "epochs": args.epochs, "batch_size": args.batch_size, "learning_rate": args.lr,
             "seed": args.seed, "device": device,
             "epoch_average_losses": epoch_losses, "epoch_eval_losses": eval_losses,
+            "best_epoch": best_epoch, "best_eval_loss": best_eval_loss,
             "generation_probe": generated_text[:240],
             "generation_evaluation": generation_evaluation,
         },
