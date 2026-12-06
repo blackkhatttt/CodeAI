@@ -21,7 +21,7 @@ on:
       dataset_path:
         description: "Ruta a un dataset JSONL revisado dentro del repositorio"
         required: true
-        default: "data/nova-v0.2.0.jsonl"
+        default: "data/nova-v0.3.0.jsonl"
         type: string
       eval_dataset_path:
         description: "Dataset independiente de evaluación JSONL"
