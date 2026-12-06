@@ -28,7 +28,7 @@ private enum class Page(val label: String) {
 fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
-        title = "codeAI Desktop",
+        title = "UniCodeAI Desktop",
         resizable = true
     ) {
         MaterialTheme {
@@ -42,7 +42,7 @@ private fun DesktopShell() {
     var page by remember { mutableStateOf(Page.EDITOR) }
     var projectRoot by remember { mutableStateOf<File?>(null) }
     var currentFile by remember { mutableStateOf<File?>(null) }
-    var source by remember { mutableStateOf("// codeAI Desktop\n// Abre un archivo o crea un proyecto para comenzar.\n") }
+    var source by remember { mutableStateOf("// UniCodeAI Desktop\n// Abre un archivo o crea un proyecto para comenzar.\n") }
     var status by remember { mutableStateOf("Listo") }
     var chatInput by remember { mutableStateOf("") }
     var chatOutput by remember { mutableStateOf("El chat local estará disponible al importar un modelo ONNX compatible.") }
@@ -54,7 +54,7 @@ private fun DesktopShell() {
             Modifier.width(190.dp).fillMaxHeight().background(Color(0xFF171C24)).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("codeAI", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+            Text("UniCodeAI", style = MaterialTheme.typography.headlineMedium, color = Color.White)
             Text("DESKTOP 0.2.0", style = MaterialTheme.typography.labelSmall, color = Color(0xFF91A0B5))
             HorizontalDivider(color = Color(0xFF303947))
             Page.entries.forEach { item ->
@@ -133,7 +133,7 @@ private fun DesktopShell() {
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = {
                         chatOutput = if (modelFile == null) {
-                            "Importa primero un modelo ONNX desde AI Studio. El modelo debe ser compatible con el tokenizer y las entradas que espera codeAI."
+                            "Importa primero un modelo ONNX desde AI Studio. El modelo debe ser compatible con el tokenizer y las entradas que espera UniCodeAI."
                         } else {
                             "Modelo detectado: ${modelFile?.name}. La integración de inferencia y el formato del tokenizer se validarán en la siguiente etapa."
                         }
@@ -143,7 +143,7 @@ private fun DesktopShell() {
                 Page.AI_STUDIO -> {
                     Text("AI Studio", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                     Spacer(Modifier.height(8.dp))
-                    Text("Gestiona los modelos locales de codeAI.", color = Color(0xFFD7DFEA))
+                    Text("Gestiona los modelos locales de UniCodeAI.", color = Color(0xFFD7DFEA))
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = {
                         val selected = chooseFile()
@@ -159,7 +159,7 @@ private fun DesktopShell() {
                 Page.TRAINING -> {
                     Text("Training Center", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                     Spacer(Modifier.height(8.dp))
-                    Text("Selecciona y administra un dataset JSONL para los entrenamientos de codeAI.", color = Color(0xFFD7DFEA))
+                    Text("Selecciona y administra un dataset JSONL para los entrenamientos de UniCodeAI.", color = Color(0xFFD7DFEA))
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = {
                         val selected = chooseFile()
@@ -175,7 +175,7 @@ private fun DesktopShell() {
                 Page.SETTINGS -> {
                     Text("Configuración", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                     Spacer(Modifier.height(8.dp))
-                    Text("codeAI Desktop 0.2.0 · Linux x64 · Kotlin/JVM", color = Color(0xFFD7DFEA))
+                    Text("UniCodeAI Desktop 0.2.0 · Linux x64 · Kotlin/JVM", color = Color(0xFFD7DFEA))
                     Text("Los datos locales se guardarán en el directorio personal del usuario.", color = Color(0xFF91A0B5))
                 }
             }
