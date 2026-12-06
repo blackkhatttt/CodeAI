@@ -35,7 +35,7 @@ class LocalModelRunner(modelPath: String) : Closeable {
         }
         val generated = mutableListOf<Long>()
 
-        for (step in 0 until maxNewTokens) {
+        for (_ in 0 until maxNewTokens) {
             val context = tokens.takeLast(MAX_CONTEXT_TOKENS).toLongArray()
             val tensor = OnnxTensor.createTensor(
                 environment,
@@ -53,7 +53,7 @@ class LocalModelRunner(modelPath: String) : Closeable {
                 tensor.close()
             }
 
-            val nextToken = chooseNextToken(logits, tokens, generated.size)
+            val nextToken = chooseNextToken(logits, generated, generated.size)
             if (nextToken == 2L) break
             generated.add(nextToken)
             tokens.add(nextToken)
