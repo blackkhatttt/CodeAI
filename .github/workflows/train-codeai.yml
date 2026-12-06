@@ -68,6 +68,9 @@ jobs:
           dataset = (root / os.environ["DATASET_PATH"]).resolve()
           if not dataset.is_relative_to(root) or not dataset.is_file() or dataset.suffix.lower() != ".jsonl":
               raise SystemExit("dataset_path debe apuntar a un archivo .jsonl dentro del repositorio")
+          evaluation = (root / os.environ["EVAL_DATASET_PATH"]).resolve()
+          if not evaluation.is_relative_to(root) or not evaluation.is_file() or evaluation.suffix.lower() != ".jsonl":
+              raise SystemExit("eval_dataset_path debe apuntar a un archivo .jsonl dentro del repositorio")
           for key in ("EPOCHS", "BATCH_SIZE", "MAX_SEQ_LEN"):
               if int(os.environ[key]) < 1:
                   raise SystemExit(f"{key} debe ser positivo")
@@ -78,6 +81,7 @@ jobs:
       - name: Train model
         env:
           DATASET_PATH: ${{ inputs.dataset_path }}
+          EVAL_DATASET_PATH: ${{ inputs.eval_dataset_path }}
           EPOCHS: ${{ inputs.epochs }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           LEARNING_RATE: ${{ inputs.learning_rate }}
