@@ -16,7 +16,7 @@ on:
       model_version:
         description: "Versión semántica (MAJOR.MINOR.PATCH)"
         required: true
-        default: "0.3.0"
+        default: "0.3.1"
         type: string
       dataset_path:
         description: "Ruta a un dataset JSONL revisado dentro del repositorio"
