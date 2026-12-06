@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         loadInbox()
         handleIncomingIntent(intent)
         setContent {
-            CodeAIApp(
+            UniCodeAIApp(
                 files = inbox,
                 onImport = { importUris(it) },
                 onShare = { shareFile(it) },
@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
         if (!directory.exists()) directory.mkdirs()
         uniqueFile(directory, name).writeText(text)
         loadInbox()
-        Toast.makeText(this, "Código recibido en codeAI", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Código recibido en UniCodeAI", Toast.LENGTH_SHORT).show()
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CodeAIApp(
+fun UniCodeAIApp(
     files: List<ImportedFile>,
     onImport: (List<Uri>) -> Unit,
     onShare: (ImportedFile) -> Unit,
@@ -194,7 +194,7 @@ fun CodeAIApp(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Code, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("codeAI", fontWeight = FontWeight.Bold)
+                    Text("UniCodeAI", fontWeight = FontWeight.Bold)
                 }
             })
         }) { padding ->
@@ -204,17 +204,17 @@ fun CodeAIApp(
             ) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("codeAI Neural Assistant", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("UniCodeAI Neural Assistant", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("Abre tu chat local, importa un modelo ONNX y consulta código sin enviar tus archivos a una API externa.")
                         Button(onClick = onChat, modifier = Modifier.fillMaxWidth()) {
-                            Text("Abrir codeAI Chat")
+                            Text("Abrir UniCodeAI Chat")
                         }
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Intercambio de archivos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Envía código desde ChatGPT, Claude, Gemini o tu administrador de archivos usando Compartir → codeAI.")
+                        Text("Envía código desde ChatGPT, Claude, Gemini o tu administrador de archivos usando Compartir → UniCodeAI.")
                         Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.Add, contentDescription = null)
                             Text("  Importar archivos")
