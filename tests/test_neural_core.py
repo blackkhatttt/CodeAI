@@ -40,3 +40,24 @@ def test_model_rejects_long_sequence():
     except ValueError:
         return
     raise AssertionError("Se esperaba ValueError para una secuencia demasiado larga")
+
+
+def test_instruction_dataset_masks_prompt_and_trains_answer_eos():
+    from ai_core.train import InstructionDataset
+    from ai_core.tokenizer import BPETokenizer
+
+    prefix = "### Pregunta\\n¿Qué es Git?\\n### Respuesta\\n"
+    answer = "Git es un sistema de control de versiones."
+    tokenizer = BPETokenizer.train([prefix, answer] * 3, target_vocab_size=300)
+    dataset = InstructionDataset([(prefix, answer)], block_size=64, tokenizer=tokenizer)
+    inputs, targets = dataset[0]
+
+    answer_start = 1 + len(tokenizer.encode(prefix, add_special_tokens=False))
+    answer_token_count = len(tokenizer.encode(answer, add_special_tokens=False))
+    first_answer_target_index = answer_start - 1
+
+    assert torch.all(targets[:first_answer_target_index] == -100)
+    assert targets[first_answer_target_index].item() != -100
+    assert int((targets != -100).sum().item()) == answer_token_count + 1
+    assert targets[first_answer_target_index + answer_token_count].item() == 2
+    assert inputs[0].item() == 1
