@@ -135,7 +135,17 @@ class ChatActivity : ComponentActivity() {
                 val tokenizerAssetName = assetName.removeSuffix(".onnx") + ".tokenizer.json"
                 val tokenizerAsset = (0 until assets.length())
                     .map { assets.getJSONObject(it) }
-                    .firstOrNull { it.optString("name") == tokenizerAssetName }
+                    .firstOrNull { it.optString("name").equals(tokenizerAssetName, ignoreCase = true) }
+                // Nova 0.4+ releases require their paired BPE tokenizer. Never silently
+                // fall back to the legacy 259-token tokenizer for a newer ONNX model.
+                val requiresBpeTokenizer = releaseTag.contains("0.4", ignoreCase = true) ||
+                    releaseTag.contains("0.5", ignoreCase = true) ||
+                    releaseTag.contains("1.", ignoreCase = true)
+                if (requiresBpeTokenizer && tokenizerAsset == null) {
+                    throw IllegalStateException(
+                        "La Release $releaseTag no incluye $tokenizerAssetName. No se instaló el modelo."
+                    )
+                }
                 val assetUrl = matchingAsset.optString("browser_download_url")
                     .takeIf { it.startsWith("https://github.com/blackkhatttt/UniCodeAI/releases/download/") }
                     ?: throw IllegalStateException("GitHub no proporcionó una URL oficial válida.")
@@ -277,7 +287,37 @@ class ChatActivity : ComponentActivity() {
                             put(MediaStore.Downloads.IS_PENDING, 0)
                         }
                         contentResolver.update(downloadUri, completed, null, null)
-                        publicCopyMessage = "\nCopia visible: Descargas/codeAI/\${assetName}"
+
+                        // Keep the paired tokenizer beside the ONNX in the user's Downloads folder too.
+                        if (tokenizerAsset != null) {
+                            var tokenizerUri: Uri? = null
+                            try {
+                                val tokenizerValues = ContentValues().apply {
+                                    put(MediaStore.Downloads.DISPLAY_NAME, tokenizerAssetName)
+                                    put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/codeAI")
+                                    put(MediaStore.Downloads.IS_PENDING, 1)
+                                }
+                                tokenizerUri = contentResolver.insert(
+                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI, tokenizerValues
+                                ) ?: throw IllegalStateException("No se pudo crear la copia del tokenizer.")
+                                contentResolver.openOutputStream(tokenizerUri, "w")?.use { output ->
+                                    File(filesDir, "models/codeai-model.onnx.tokenizer.json")
+                                        .inputStream().use { input -> input.copyTo(output) }
+                                } ?: throw IllegalStateException("No se pudo copiar el tokenizer a Descargas.")
+                                contentResolver.update(tokenizerUri, ContentValues().apply {
+                                    put(MediaStore.Downloads.IS_PENDING, 0)
+                                }, null, null)
+                            } catch (tokenizerCopyError: Exception) {
+                                tokenizerUri?.let { contentResolver.delete(it, null, null) }
+                                throw tokenizerCopyError
+                            }
+                        }
+                        publicCopyMessage = if (tokenizerAsset != null) {
+                            "\nModelo y tokenizer guardados en Descargas/codeAI/"
+                        } else {
+                            "\nModelo guardado en Descargas/codeAI/"
+                        }
                     } catch (exportError: Exception) {
                         downloadUri?.let { contentResolver.delete(it, null, null) }
                         publicCopyMessage = "\nEl modelo quedó instalado en UniCodeAI, pero no se pudo copiar a Descargas: \${exportError.message}"
