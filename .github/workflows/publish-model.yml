@@ -16,12 +16,12 @@ on:
       model_version:
         description: "Versión semántica (MAJOR.MINOR.PATCH)"
         required: true
-        default: "0.4.1"
+        default: "0.4.2"
         type: string
       dataset_path:
         description: "Ruta a un dataset JSONL revisado dentro del repositorio"
         required: true
-        default: "data/nova-v0.4.0.jsonl"
+        default: "data/nova-v0.4.2.jsonl"
         type: string
       eval_dataset_path:
         description: "Dataset independiente de evaluación JSONL"
@@ -31,12 +31,12 @@ on:
       epochs:
         description: "Número de épocas"
         required: true
-        default: "100"
+        default: "230"
         type: string
       batch_size:
         description: "Tamaño de lote"
         required: true
-        default: "8"
+        default: "10"
         type: string
       learning_rate:
         description: "Learning rate"
@@ -51,7 +51,7 @@ on:
       max_seq_len:
         description: "Longitud máxima de secuencia"
         required: true
-        default: "256"
+        default: "300"
         type: string
 
 permissions:
@@ -98,8 +98,8 @@ jobs:
               if not isinstance(row, dict) or not ("text" in row or ("prompt" in row and "response" in row)):
                   raise SystemExit(f"Registro JSONL inválido en línea {line_no}")
               count += 1
-          if count < 30:
-              raise SystemExit(f"Dataset de entrenamiento insuficiente: {count} registros; se requieren al menos 30")
+          if count != 254:
+              raise SystemExit(f"Nova 0.4.2 requiere exactamente 254 ejemplos; encontrados: {count}")
           eval_path = (root / os.environ["EVAL_DATASET_PATH"]).resolve()
           if not eval_path.is_relative_to(root) or not eval_path.is_file() or eval_path.suffix.lower() != ".jsonl":
               raise SystemExit("eval_dataset_path debe ser un .jsonl dentro del repositorio")
