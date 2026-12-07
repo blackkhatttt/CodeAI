@@ -157,6 +157,7 @@ class ChatActivity : ComponentActivity() {
                     setRequestProperty("User-Agent", "codeAI-Android")
                     setRequestProperty("Accept", "application/octet-stream")
                 }
+                val tokenizerTemporary = File(directory, "codeai-model.onnx.tokenizer.tmp")
 
                 try {
                     if (connection.responseCode !in 200..299) {
@@ -183,7 +184,6 @@ class ChatActivity : ComponentActivity() {
                     testEnvironment.createSession(temporary.absolutePath).use { }
 
                     val tokenizerDestination = File(directory, "codeai-model.onnx.tokenizer.json")
-                    val tokenizerTemporary = File(directory, "codeai-model.onnx.tokenizer.tmp")
                     val tokenizerBackup = File(directory, "codeai-model.onnx.tokenizer.backup")
                     if (tokenizerAsset != null) {
                         val tokenizerUrl = tokenizerAsset.optString("browser_download_url")
