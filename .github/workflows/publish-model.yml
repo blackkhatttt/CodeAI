@@ -16,7 +16,7 @@ on:
       model_version:
         description: "Versión semántica (MAJOR.MINOR.PATCH)"
         required: true
-        default: "0.4.0"
+        default: "0.4.1"
         type: string
       dataset_path:
         description: "Ruta a un dataset JSONL revisado dentro del repositorio"
@@ -31,7 +31,7 @@ on:
       epochs:
         description: "Número de épocas"
         required: true
-        default: "50"
+        default: "100"
         type: string
       batch_size:
         description: "Tamaño de lote"
@@ -41,7 +41,7 @@ on:
       learning_rate:
         description: "Learning rate"
         required: true
-        default: "0.0001"
+        default: "0.0003"
         type: string
       publish_release:
         description: "Publicar una Release solo después de revisar la evaluación"
@@ -156,11 +156,14 @@ jobs:
             --out "models/$BASE.pt" \
             --metadata-out "models/$BASE.json" \
             --tokenizer-out "models/$BASE.tokenizer.json" \
-            --vocab-size 768 \
+            --vocab-size 512 \
             --epochs "$EPOCHS" \
             --batch-size "$BATCH_SIZE" \
             --lr "$LEARNING_RATE" \
-            --max-seq-len "$MAX_SEQ_LEN"
+            --max-seq-len "$MAX_SEQ_LEN" \\
+            --d-model 128 \\
+            --layers 3 \\
+            --heads 4
 
       - name: Export and validate ONNX
         env:
