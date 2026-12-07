@@ -156,11 +156,14 @@ jobs:
             --out "models/$BASE.pt" \
             --metadata-out "models/$BASE.json" \
             --tokenizer-out "models/$BASE.tokenizer.json" \
-            --vocab-size 768 \
+            --vocab-size 512 \
             --epochs "$EPOCHS" \
             --batch-size "$BATCH_SIZE" \
             --lr "$LEARNING_RATE" \
-            --max-seq-len "$MAX_SEQ_LEN" \\\n            --d-model 128 \\\n            --layers 3 \\\n            --heads 4
+            --max-seq-len "$MAX_SEQ_LEN" \\
+            --d-model 128 \\
+            --layers 3 \\
+            --heads 4
 
       - name: Export and validate ONNX
         env:
