@@ -160,9 +160,9 @@ jobs:
             --epochs "$EPOCHS" \
             --batch-size "$BATCH_SIZE" \
             --lr "$LEARNING_RATE" \
-            --max-seq-len "$MAX_SEQ_LEN" \\
-            --d-model 128 \\
-            --layers 3 \\
+            --max-seq-len "$MAX_SEQ_LEN" \
+            --d-model 128 \
+            --layers 3 \
             --heads 4
 
       - name: Export and validate ONNX
