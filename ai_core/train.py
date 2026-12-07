@@ -87,16 +87,17 @@ class InstructionDataset(Dataset):
 
 def evaluate(model, loader, device):
     model.eval()
-    total_loss, batches = 0.0, 0
+    total_loss, total_tokens = 0.0, 0
     with torch.no_grad():
         for inputs, targets in loader:
             inputs, targets = inputs.to(device), targets.to(device)
             _, loss = model(inputs, targets)
             if loss is None or not torch.isfinite(loss):
                 raise RuntimeError("La pérdida de evaluación no es finita.")
-            total_loss += float(loss.item())
-            batches += 1
-    return total_loss / max(1, batches)
+            valid_tokens = int((targets != -100).sum().item())
+            total_loss += float(loss.item()) * valid_tokens
+            total_tokens += valid_tokens
+    return total_loss / max(1, total_tokens)
 
 
 def main():
@@ -165,19 +166,20 @@ def main():
 
     for epoch in range(args.epochs):
         model.train()
-        total_loss, batches = 0.0, 0
+        total_loss, total_tokens = 0.0, 0
         for inputs, targets in train_loader:
             inputs, targets = inputs.to(device), targets.to(device)
             _, loss = model(inputs, targets)
             if loss is None or not torch.isfinite(loss):
                 raise RuntimeError("La pérdida de entrenamiento no es finita.")
+            valid_tokens = int((targets != -100).sum().item())
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
-            total_loss += float(loss.item())
-            batches += 1
-        average_loss = total_loss / max(1, batches)
+            total_loss += float(loss.item()) * valid_tokens
+            total_tokens += valid_tokens
+        average_loss = total_loss / max(1, total_tokens)
         validation_loss = evaluate(model, eval_loader, device)
         epoch_losses.append(average_loss)
         eval_losses.append(validation_loss)
