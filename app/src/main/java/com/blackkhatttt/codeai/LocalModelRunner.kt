@@ -21,7 +21,7 @@ class LocalModelRunner(modelPath: String) : Closeable {
     )
 
     companion object {
-        private const val MAX_CONTEXT_TOKENS = 256
+        private const val MAX_CONTEXT_TOKENS = 300
         private const val REPETITION_WINDOW = 48
         private const val REPETITION_PENALTY = 1.08f
         private const val MAX_NEW_TOKENS = 128
