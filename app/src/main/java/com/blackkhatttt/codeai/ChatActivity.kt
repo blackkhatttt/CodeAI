@@ -419,87 +419,198 @@ private fun ChatScreen(
     var busy by remember { mutableStateOf(false) }
     var showStudio by remember { mutableStateOf(false) }
 
-    MaterialTheme {
+    val appColors = darkColorScheme(
+        primary = androidx.compose.ui.graphics.Color(0xFF8B9CFF),
+        onPrimary = androidx.compose.ui.graphics.Color(0xFF10142A),
+        primaryContainer = androidx.compose.ui.graphics.Color(0xFF27345F),
+        onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFE0E5FF),
+        secondary = androidx.compose.ui.graphics.Color(0xFF75D6C5),
+        background = androidx.compose.ui.graphics.Color(0xFF0B0D14),
+        surface = androidx.compose.ui.graphics.Color(0xFF121622),
+        surfaceVariant = androidx.compose.ui.graphics.Color(0xFF202638),
+        onSurface = androidx.compose.ui.graphics.Color(0xFFE9ECF5),
+        onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFFB5BED2),
+        outline = androidx.compose.ui.graphics.Color(0xFF39445B)
+    )
+
+    MaterialTheme(colorScheme = appColors) {
         Scaffold(
+            containerColor = appColors.background,
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text("UniCodeAI Chat", fontWeight = FontWeight.Bold)
-                            Text(modelName ?: "Sin modelo cargado", style = MaterialTheme.typography.labelSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("UniCodeAI", fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (modelName != null) appColors.secondary.copy(alpha = 0.16f)
+                                            else appColors.surfaceVariant
+                                ) {
+                                    Text(
+                                        if (modelName != null) "NOVA · " + modelName else "SIN MODELO",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (modelName != null) appColors.secondary else appColors.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Volver") }
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
+                        }
                     },
                     actions = {
-                        IconButton(onClick = { showStudio = true }) { Icon(Icons.Default.Tune, contentDescription = "Abrir AI Studio") }
-                    }
+                        IconButton(onClick = { showStudio = true }) {
+                            Icon(Icons.Default.Tune, contentDescription = "AI Studio")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = appColors.background,
+                        titleContentColor = appColors.onSurface,
+                        navigationIconContentColor = appColors.onSurface,
+                        actionIconContentColor = appColors.onSurfaceVariant
+                    )
                 )
             },
             bottomBar = {
-                Surface(tonalElevation = 3.dp) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding(),
+                    color = appColors.surface,
+                    tonalElevation = 8.dp,
+                    shadowElevation = 12.dp
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Memory, contentDescription = null, tint = appColors.secondary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Incluir archivo adjunto en el contexto", style = MaterialTheme.typography.labelLarge)
+                            Text("Contexto del proyecto", style = MaterialTheme.typography.labelMedium, color = appColors.onSurfaceVariant)
                             Spacer(Modifier.weight(1f))
                             Switch(checked = useProjectContext, onCheckedChange = { useProjectContext = it })
                         }
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(onClick = onAttach) { Icon(Icons.Default.AttachFile, contentDescription = "Adjuntar archivo") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IconButton(onClick = onAttach, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.AttachFile, contentDescription = "Adjuntar archivo")
+                            }
                             OutlinedTextField(
-                                value = input, onValueChange = { input = it },
-                                modifier = Modifier.weight(1f), placeholder = { Text("Pregunta a UniCodeAI...") }, maxLines = 5
+                                value = input,
+                                onValueChange = { input = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("Escribe un mensaje…") },
+                                maxLines = 4,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = appColors.primary,
+                                    unfocusedBorderColor = appColors.outline,
+                                    focusedContainerColor = appColors.background,
+                                    unfocusedContainerColor = appColors.background,
+                                    cursorColor = appColors.primary
+                                )
                             )
-                            IconButton(enabled = input.isNotBlank() && !busy, onClick = {
-                                val question = input.trim()
-                                input = ""
-                                messages.add(ChatMessage(question, true))
-                                busy = true
-                                onSend(question, useProjectContext) { answer ->
-                                    messages.add(ChatMessage(answer, false))
-                                    busy = false
-                                }
-                            }) { Icon(Icons.Default.Send, contentDescription = "Enviar") }
+                            FilledIconButton(
+                                enabled = input.isNotBlank() && !busy,
+                                onClick = {
+                                    val question = input.trim()
+                                    input = ""
+                                    messages.add(ChatMessage(question, true))
+                                    busy = true
+                                    onSend(question, useProjectContext) { answer ->
+                                        messages.add(ChatMessage(answer, false))
+                                        busy = false
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Icon(Icons.Default.Send, contentDescription = "Enviar")
+                            }
                         }
                     }
                 }
             }
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(14.dp)) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 if (messages.isEmpty()) {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Tu asistente local", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Las respuestas se generan en el dispositivo con el modelo ONNX que importes. No se consulta una API externa.")
-                            Text("Pulsa el icono de ajustes para administrar el modelo.", style = MaterialTheme.typography.bodySmall)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, appColors.outline.copy(alpha = 0.45f))
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = appColors.primary.copy(alpha = 0.15f)) {
+                                Icon(Icons.Default.Memory, contentDescription = null, tint = appColors.primary, modifier = Modifier.padding(11.dp).size(25.dp))
+                            }
+                            Text("Tu espacio de desarrollo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = appColors.onSurface)
+                            Text(
+                                "Habla con Nova directamente en tu dispositivo. Adjunta archivos para dar contexto a tus preguntas.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = appColors.onSurfaceVariant
+                            )
+                            Text("La inferencia se ejecuta localmente con ONNX.", style = MaterialTheme.typography.labelMedium, color = appColors.secondary)
                         }
                     }
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     items(messages) { message ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
+                        ) {
                             Surface(
-                                color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(16.dp), modifier = Modifier.widthIn(max = 320.dp)
-                            ) { Text(message.text, Modifier.padding(12.dp)) }
+                                color = if (message.fromUser) appColors.primaryContainer else appColors.surfaceVariant,
+                                shape = RoundedCornerShape(
+                                    topStart = 18.dp, topEnd = 18.dp,
+                                    bottomStart = if (message.fromUser) 18.dp else 5.dp,
+                                    bottomEnd = if (message.fromUser) 5.dp else 18.dp
+                                ),
+                                modifier = Modifier.widthIn(max = 340.dp)
+                            ) {
+                                Text(
+                                    message.text,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                    color = if (message.fromUser) appColors.onPrimaryContainer else appColors.onSurface
+                                )
+                            }
                         }
                     }
-                    if (busy) item { Text("UniCodeAI está generando…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (busy) {
+                        item {
+                            Text("Nova está generando…", color = appColors.secondary, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
                 }
             }
         }
+
         if (showStudio) {
             AlertDialog(
                 onDismissRequest = { showStudio = false },
-                title = { Text("AI Studio") },
+                containerColor = appColors.surface,
+                title = { Text("AI Studio", color = appColors.onSurface) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Modelo actual: " + (modelName ?: "Ninguno"))
-                        Text("Descarga la última versión publicada en GitHub o importa un archivo ONNX propio.")
-                        Text("Los modelos se publicarán en GitHub Releases después de entrenar y validar el Neural Core.")
+                        Text("Descarga la última versión de Nova o importa un modelo ONNX propio.")
+                        Text("Los modelos se ejecutan localmente en este dispositivo.")
                     }
                 },
                 confirmButton = {
@@ -507,11 +618,11 @@ private fun ChatScreen(
                         Button(onClick = {
                             showStudio = false
                             onDownloadLatest()
-                        }) { Text("Descargar último modelo de GitHub") }
+                        }) { Text("Descargar último modelo") }
                         TextButton(onClick = {
                             showStudio = false
                             onChooseModel()
-                        }) { Text("Importar archivo ONNX") }
+                        }) { Text("Importar modelo ONNX") }
                     }
                 },
                 dismissButton = {
