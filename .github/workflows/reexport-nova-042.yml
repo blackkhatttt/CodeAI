@@ -1,0 +1,105 @@
+name: Re-export Nova 0.4.2 with embedded tokenizer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  reexport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout UniCodeAI
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install export dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "onnx>=1.16.0" onnxruntime numpy
+
+      - name: Download original Nova 0.4.2 checkpoint and tokenizer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p models
+          gh release download codeai-nova-v0.4.2 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "codeai-nova-0.4.2.pt" \
+            --pattern "codeai-nova-0.4.2.tokenizer.json" \
+            --dir models
+          test -s models/codeai-nova-0.4.2.pt
+          test -s models/codeai-nova-0.4.2.tokenizer.json
+
+      - name: Re-export without training
+        run: |
+          python -m ai_core.export_onnx \
+            --checkpoint models/codeai-nova-0.4.2.pt \
+            --tokenizer models/codeai-nova-0.4.2.tokenizer.json \
+            --out models/codeai-nova-0.4.2-r1.onnx
+
+      - name: Verify embedded tokenizer and ONNX output vocabulary
+        run: |
+          python - <<'PY'
+          import json
+          import onnx
+          import numpy as np
+          import onnxruntime as ort
+
+          model_path = "models/codeai-nova-0.4.2-r1.onnx"
+          tokenizer_path = "models/codeai-nova-0.4.2.tokenizer.json"
+          tokenizer = json.load(open(tokenizer_path, encoding="utf-8"))
+          model = onnx.load(model_path)
+          onnx.checker.check_model(model)
+          props = {item.key: item.value for item in model.metadata_props}
+          embedded = json.loads(props["unicodeai.tokenizer.json"])
+          assert embedded == tokenizer, "El tokenizer embebido difiere del tokenizer original"
+          expected_vocab = int(tokenizer["vocab_size"])
+          assert expected_vocab == 512, f"Se esperaba vocabulario 512, se obtuvo {expected_vocab}"
+
+          session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+          output = session.run(None, {"input_ids": np.array([[1, 75, 3]], dtype=np.int64)})[0]
+          assert output.ndim == 3 and output.shape[-1] == expected_vocab, output.shape
+          assert session.get_modelmeta().custom_metadata_map["unicodeai.tokenizer.vocab_size"] == str(expected_vocab)
+          print("VALIDADO: tokenizer embebido =", expected_vocab, "| salida ONNX =", output.shape)
+          PY
+
+      - name: Create checksums and release notes
+        run: |
+          cd models
+          sha256sum codeai-nova-0.4.2-r1.onnx > codeai-nova-0.4.2-r1.onnx.sha256
+          cat > NOVA-0.4.2-R1.txt <<'EOF'
+          Nova 0.4.2 - ONNX repack (r1)
+          No se realizó entrenamiento. Se reutilizaron exactamente los pesos del checkpoint original Nova 0.4.2.
+          El tokenizer BPE original (vocabulario 512) está integrado en los metadatos del ONNX.
+          La salida ONNX fue validada contra el vocabulario del tokenizer.
+          EOF
+
+      - name: Upload verified candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniCodeAI-Nova-0.4.2-ONNX-r1
+          path: |
+            models/codeai-nova-0.4.2-r1.onnx
+            models/codeai-nova-0.4.2-r1.onnx.sha256
+            models/NOVA-0.4.2-R1.txt
+          if-no-files-found: error
+
+      - name: Publish Nova 0.4.2 ONNX revision
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: codeai-nova-v0.4.2-r1
+          name: UniCodeAI Nova 0.4.2 - ONNX revision 1
+          body_path: models/NOVA-0.4.2-R1.txt
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          files: |
+            models/codeai-nova-0.4.2-r1.onnx
+            models/codeai-nova-0.4.2-r1.onnx.sha256
