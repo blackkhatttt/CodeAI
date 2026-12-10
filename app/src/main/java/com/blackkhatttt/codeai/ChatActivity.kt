@@ -191,11 +191,26 @@ class ChatActivity : ComponentActivity() {
                     }
 
                     val testEnvironment = ai.onnxruntime.OrtEnvironment.getEnvironment()
-                    testEnvironment.createSession(temporary.absolutePath).use { }
+                    val embeddedTokenizerJson = testEnvironment.createSession(temporary.absolutePath).use { testSession ->
+                        testSession.metadata.customMetadata["unicodeai.tokenizer.json"]
+                    }
+                    val hasEmbeddedTokenizer = !embeddedTokenizerJson.isNullOrBlank()
+                    if (hasEmbeddedTokenizer) {
+                        val embedded = JSONObject(embeddedTokenizerJson!!)
+                        if (embedded.optString("type") != "byte_bpe" ||
+                            embedded.optInt("vocab_size", -1) < 259) {
+                            throw IllegalStateException("El tokenizer BPE integrado en ONNX no es válido.")
+                        }
+                    }
+                    if (requiresBpeTokenizer && tokenizerAsset == null && !hasEmbeddedTokenizer) {
+                        throw IllegalStateException(
+                            "El ONNX $assetName no contiene tokenizer integrado y la Release no incluye su archivo BPE."
+                        )
+                    }
 
                     val tokenizerDestination = File(directory, "codeai-model.onnx.tokenizer.json")
                     val tokenizerBackup = File(directory, "codeai-model.onnx.tokenizer.backup")
-                    if (tokenizerAsset != null) {
+                    if (tokenizerAsset != null && !hasEmbeddedTokenizer) {
                         val tokenizerUrl = tokenizerAsset.optString("browser_download_url")
                             .takeIf { it.startsWith("https://github.com/blackkhatttt/UniCodeAI/releases/download/") }
                             ?: throw IllegalStateException("GitHub no proporcionó la URL oficial del tokenizer.")
@@ -243,7 +258,7 @@ class ChatActivity : ComponentActivity() {
                     if (tokenizerDestination.exists() && !tokenizerDestination.renameTo(tokenizerBackup)) {
                         throw IllegalStateException("No se pudo respaldar el tokenizer anterior.")
                     }
-                    if (tokenizerAsset != null && !tokenizerTemporary.renameTo(tokenizerDestination)) {
+                    if (tokenizerAsset != null && !hasEmbeddedTokenizer && !tokenizerTemporary.renameTo(tokenizerDestination)) {
                         if (tokenizerBackup.exists()) tokenizerBackup.renameTo(tokenizerDestination)
                         throw IllegalStateException("No se pudo instalar el tokenizer BPE.")
                     }
@@ -289,7 +304,7 @@ class ChatActivity : ComponentActivity() {
                         contentResolver.update(downloadUri, completed, null, null)
 
                         // Keep the paired tokenizer beside the ONNX in the user's Downloads folder too.
-                        if (tokenizerAsset != null) {
+                        if (tokenizerAsset != null && !hasEmbeddedTokenizer) {
                             var tokenizerUri: Uri? = null
                             try {
                                 val tokenizerValues = ContentValues().apply {
@@ -313,7 +328,9 @@ class ChatActivity : ComponentActivity() {
                                 throw tokenizerCopyError
                             }
                         }
-                        publicCopyMessage = if (tokenizerAsset != null) {
+                        publicCopyMessage = if (hasEmbeddedTokenizer) {
+                            "\nTokenizer BPE integrado dentro del ONNX."
+                        } else if (tokenizerAsset != null) {
                             "\nModelo y tokenizer guardados en Descargas/codeAI/"
                         } else {
                             "\nModelo guardado en Descargas/codeAI/"
