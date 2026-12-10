@@ -141,11 +141,6 @@ class ChatActivity : ComponentActivity() {
                 val requiresBpeTokenizer = releaseTag.contains("0.4", ignoreCase = true) ||
                     releaseTag.contains("0.5", ignoreCase = true) ||
                     releaseTag.contains("1.", ignoreCase = true)
-                if (requiresBpeTokenizer && tokenizerAsset == null) {
-                    throw IllegalStateException(
-                        "La Release $releaseTag no incluye $tokenizerAssetName. No se instaló el modelo."
-                    )
-                }
                 val assetUrl = matchingAsset.optString("browser_download_url")
                     .takeIf { it.startsWith("https://github.com/blackkhatttt/UniCodeAI/releases/download/") }
                     ?: throw IllegalStateException("GitHub no proporcionó una URL oficial válida.")
@@ -191,15 +186,27 @@ class ChatActivity : ComponentActivity() {
                     }
 
                     val testEnvironment = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    var onnxOutputVocabSize = -1
                     val embeddedTokenizerJson = testEnvironment.createSession(temporary.absolutePath).use { testSession ->
+                        val outputInfo = testSession.outputInfo.values.firstOrNull()?.info
+                            as? ai.onnxruntime.TensorInfo
+                        onnxOutputVocabSize = outputInfo?.shape?.lastOrNull()?.toInt() ?: -1
                         testSession.metadata.customMetadata["unicodeai.tokenizer.json"]
                     }
                     val hasEmbeddedTokenizer = !embeddedTokenizerJson.isNullOrBlank()
+                    if (onnxOutputVocabSize < 259) {
+                        throw IllegalStateException(
+                            "No se pudo validar la dimensión de vocabulario de la salida ONNX."
+                        )
+                    }
                     if (hasEmbeddedTokenizer) {
                         val embedded = JSONObject(embeddedTokenizerJson!!)
+                        val embeddedVocab = embedded.optInt("vocab_size", -1)
                         if (embedded.optString("type") != "byte_bpe" ||
-                            embedded.optInt("vocab_size", -1) < 259) {
-                            throw IllegalStateException("El tokenizer BPE integrado en ONNX no es válido.")
+                            embeddedVocab != onnxOutputVocabSize) {
+                            throw IllegalStateException(
+                                "Tokenizer/model incompatibles: tokenizer=$embeddedVocab, salida ONNX=$onnxOutputVocabSize."
+                            )
                         }
                     }
                     if (requiresBpeTokenizer && tokenizerAsset == null && !hasEmbeddedTokenizer) {
@@ -246,9 +253,12 @@ class ChatActivity : ComponentActivity() {
                             throw IllegalStateException("La verificación SHA-256 del tokenizer falló.")
                         }
                         val tokenizerJson = JSONObject(tokenizerTemporary.readText(Charsets.UTF_8))
+                        val sidecarVocab = tokenizerJson.optInt("vocab_size", -1)
                         if (tokenizerJson.optString("type") != "byte_bpe" ||
-                            tokenizerJson.optInt("vocab_size", -1) < 259) {
-                            throw IllegalStateException("El tokenizer BPE descargado no es válido.")
+                            sidecarVocab != onnxOutputVocabSize) {
+                            throw IllegalStateException(
+                                "Tokenizer/model incompatibles: tokenizer=$sidecarVocab, salida ONNX=$onnxOutputVocabSize."
+                            )
                         }
                     } else {
                         // Older 259-token releases use the built-in byte-level tokenizer.
