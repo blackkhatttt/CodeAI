@@ -15,7 +15,10 @@ import java.nio.LongBuffer
 class LocalModelRunner(modelPath: String) : Closeable {
     private val environment = OrtEnvironment.getEnvironment()
     private val session: OrtSession = environment.createSession(modelPath, OrtSession.SessionOptions())
-    private val tokenizer: ByteBpeTokenizer? = loadTokenizer(\n        session.metadata.customMetadata["unicodeai.tokenizer.json"],\n        File("$modelPath.tokenizer.json")\n    )
+    private val tokenizer: ByteBpeTokenizer? = loadTokenizer(
+        session.metadata.customMetadata["unicodeai.tokenizer.json"],
+        File("$modelPath.tokenizer.json")
+    )
 
     companion object {
         private const val MAX_CONTEXT_TOKENS = 256
