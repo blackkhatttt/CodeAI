@@ -15,7 +15,7 @@ import java.nio.LongBuffer
 class LocalModelRunner(modelPath: String) : Closeable {
     private val environment = OrtEnvironment.getEnvironment()
     private val session: OrtSession = environment.createSession(modelPath, OrtSession.SessionOptions())
-    private val tokenizer: ByteBpeTokenizer? = loadTokenizer(File("$modelPath.tokenizer.json"))
+    private val tokenizer: ByteBpeTokenizer? = loadTokenizer(\n        session.metadata.customMetadata["unicodeai.tokenizer.json"],\n        File("$modelPath.tokenizer.json")\n    )
 
     companion object {
         private const val MAX_CONTEXT_TOKENS = 256
@@ -23,9 +23,12 @@ class LocalModelRunner(modelPath: String) : Closeable {
         private const val REPETITION_PENALTY = 1.08f
         private const val MAX_NEW_TOKENS = 128
 
-        private fun loadTokenizer(file: File): ByteBpeTokenizer? {
-            if (!file.isFile) return null
-            val json = JSONObject(file.readText(Charsets.UTF_8))
+        private fun loadTokenizer(embeddedJson: String?, sidecarFile: File): ByteBpeTokenizer? {
+            // Prefer the tokenizer embedded in ONNX. Keep sidecar support for older Nova releases.
+            val tokenizerJson = embeddedJson?.takeIf { it.isNotBlank() }
+                ?: sidecarFile.takeIf { it.isFile }?.readText(Charsets.UTF_8)
+                ?: return null
+            val json = JSONObject(tokenizerJson)
             require(json.optString("type") == "byte_bpe") { "Formato de tokenizer no compatible." }
             val mergesJson = json.getJSONArray("merges")
             val merges = ArrayList<Pair<Int, Int>>(mergesJson.length())
