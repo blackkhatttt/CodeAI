@@ -164,6 +164,7 @@ class ChatActivity : ComponentActivity() {
                 }
                 val tokenizerTemporary = File(directory, "codeai-model.onnx.tokenizer.tmp")
 
+                var hasEmbeddedTokenizer = false
                 try {
                     if (connection.responseCode !in 200..299) {
                         throw IllegalStateException("GitHub no entregó el archivo: HTTP \${connection.responseCode}.")
@@ -193,7 +194,7 @@ class ChatActivity : ComponentActivity() {
                         onnxOutputVocabSize = outputInfo?.shape?.lastOrNull()?.toInt() ?: -1
                         testSession.metadata.customMetadata["unicodeai.tokenizer.json"]
                     }
-                    val hasEmbeddedTokenizer = !embeddedTokenizerJson.isNullOrBlank()
+                    hasEmbeddedTokenizer = !embeddedTokenizerJson.isNullOrBlank()
                     if (onnxOutputVocabSize < 259) {
                         throw IllegalStateException(
                             "No se pudo validar la dimensión de vocabulario de la salida ONNX."
