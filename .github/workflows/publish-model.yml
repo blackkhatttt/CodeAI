@@ -180,9 +180,15 @@ jobs:
           assert tokenizer["type"] == "byte_bpe" and tokenizer["vocab_size"] == expected_vocab
           onnx.checker.check_model(onnx.load(path))
           session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+          metadata_props = session.get_modelmeta().custom_metadata_map
+          embedded_json = metadata_props.get("unicodeai.tokenizer.json")
+          assert embedded_json, "El ONNX no contiene el tokenizer BPE integrado"
+          embedded_tokenizer = json.loads(embedded_json)
+          assert embedded_tokenizer.get("type") == "byte_bpe"
+          assert embedded_tokenizer.get("vocab_size") == expected_vocab
           output = session.run(None, {"input_ids": np.array([[1, 75, 3]], dtype=np.int64)})[0]
           assert output.ndim == 3 and output.shape[0] == 1 and output.shape[2] == expected_vocab, (output.shape, expected_vocab)
-          print("ONNX + tokenizer BPE validados:", output.shape, "vocab:", expected_vocab)
+          print("ONNX + tokenizer BPE integrado validados:", output.shape, "vocab:", expected_vocab)
           PY
 
       - name: Add checksum and release metadata
