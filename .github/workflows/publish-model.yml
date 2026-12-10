@@ -16,12 +16,12 @@ on:
       model_version:
         description: "Versión semántica (MAJOR.MINOR.PATCH)"
         required: true
-        default: "0.4.2"
+        default: "0.5.0"
         type: string
       dataset_path:
         description: "Ruta a un dataset JSONL revisado dentro del repositorio"
         required: true
-        default: "data/nova-v0.4.2.jsonl"
+        default: "data/nova-v0.5.0.jsonl"
         type: string
       eval_dataset_path:
         description: "Dataset independiente de evaluación JSONL"
@@ -31,7 +31,7 @@ on:
       epochs:
         description: "Número de épocas"
         required: true
-        default: "230"
+        default: "180"
         type: string
       batch_size:
         description: "Tamaño de lote"
@@ -41,7 +41,7 @@ on:
       learning_rate:
         description: "Learning rate"
         required: true
-        default: "0.0003"
+        default: "0.0002"
         type: string
       publish_release:
         description: "Publicar una Release solo después de revisar la evaluación"
@@ -51,7 +51,7 @@ on:
       max_seq_len:
         description: "Longitud máxima de secuencia"
         required: true
-        default: "300"
+        default: "384"
         type: string
 
 permissions:
@@ -98,8 +98,8 @@ jobs:
               if not isinstance(row, dict) or not ("text" in row or ("prompt" in row and "response" in row)):
                   raise SystemExit(f"Registro JSONL inválido en línea {line_no}")
               count += 1
-          if count != 254:
-              raise SystemExit(f"Nova 0.4.2 requiere exactamente 254 ejemplos; encontrados: {count}")
+          if count < 300:
+              raise SystemExit(f"Nova 0.5.0 requiere al menos 300 ejemplos variados; encontrados: {count}")
           eval_path = (root / os.environ["EVAL_DATASET_PATH"]).resolve()
           if not eval_path.is_relative_to(root) or not eval_path.is_file() or eval_path.suffix.lower() != ".jsonl":
               raise SystemExit("eval_dataset_path debe ser un .jsonl dentro del repositorio")
