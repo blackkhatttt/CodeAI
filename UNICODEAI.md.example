@@ -1,0 +1,27 @@
+# Instrucciones de UniCodeAI para este proyecto
+
+Este archivo es opcional. Nova lo lee automáticamente al iniciar una sesión en esta carpeta.
+
+## Objetivo del proyecto
+Describe aquí qué construye este proyecto y qué debe considerarse terminado.
+
+## Tecnologías y comandos
+- Lenguaje / framework:
+- Comando para ejecutar:
+- Comando para pruebas:
+- Comando para compilar:
+
+## Convenciones
+- Respeta la estructura y el estilo de código existentes.
+- Antes de editar, lee los archivos relacionados.
+- Prefiere cambios pequeños y compatibles con la plataforma objetivo.
+- No agregues dependencias sin explicar por qué son necesarias.
+
+## Reglas de seguridad
+- No leas ni muestres secretos, claves, tokens ni archivos .env.
+- No ejecutes comandos destructivos.
+- Solicita autorización antes de escribir archivos o ejecutar comprobaciones.
+- Después de un cambio, revisa el diff y ejecuta las pruebas disponibles si el usuario lo autoriza.
+
+## Contexto adicional
+Añade aquí decisiones importantes, limitaciones y detalles que Nova deba recordar dentro de este proyecto.
