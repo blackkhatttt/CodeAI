@@ -736,7 +736,7 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
 
     footer = "  /help  /sessions  /new  /model  /workspace  /salir"
     lines.append(fit(footer, width))
-    composer_row = len(lines) - 1
+    composer_row = len(lines) - 2
     sys.stdout.write("\033[2J\033[H" + "\n".join(lines) + "\n")
     if sys.stdin.isatty() and sys.stdout.isatty():
         cursor_col = min(chat_width - 1, 5 + len(draft))
