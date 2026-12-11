@@ -9,7 +9,7 @@ local de `llama.cpp` y un modelo GGUF compatible con Qwen3.
 - [x] Herramientas de listar, leer y buscar dentro del workspace.
 - [x] Escritura con vista previa y confirmación explícita.
 - [x] Comprobaciones predefinidas con confirmación.
-- [x] Indicador de actividad y cronómetro de generación y herramientas.
+- [x] Indicador de actividad y cronómetro de generación y herramientas.\n- [x] Métricas de tokens y velocidad cuando llama-server devuelve usage.\n- [x] Caché de listados y bloqueo de llamadas repetidas.\n- [x] Límite de 5 iteraciones de herramientas por solicitud.
 - [x] Instrucciones lingüísticas bilingües mejoradas para español e inglés.
 - [x] Restricción de rutas al workspace y bloqueo de carpetas/archivos sensibles.
 - [ ] Integración nativa GGUF en la app Android. La app actual todavía usa ONNX;
@@ -65,7 +65,7 @@ La primera versión solo permite estas comprobaciones:
 - `git_status`
 - `diff_check`
 
-Durante cada solicitud, la terminal muestra cuándo Nova está pensando, el tiempo transcurrido hasta recibir la respuesta, la herramienta solicitada, su objetivo y cuánto tarda en terminar. El cronómetro mide el tiempo real de espera; no revela razonamiento interno ni muestra tokens parciales.
+Durante cada solicitud, la terminal muestra el tiempo de generación, los tokens de salida y la velocidad cuando llama-server informa esos datos; si no los informa, muestra una estimación basada en palabras. También muestra la herramienta, su objetivo, duración y si reutilizó un resultado de caché. El cronómetro mide tiempo real; no revela razonamiento interno ni muestra tokens parciales. Las llamadas idénticas se bloquean y el ciclo se detiene al alcanzar 5 iteraciones.
 
 No existe ejecución de shell arbitraria. Las rutas fuera del workspace, enlaces que
 escapen de él, `.git`, archivos `.env` y carpetas privadas están bloqueados.
