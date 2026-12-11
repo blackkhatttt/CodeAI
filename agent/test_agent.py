@@ -23,6 +23,29 @@ class AgentSafetyTests(unittest.TestCase):
     def test_reads_workspace_file(self):
         self.assertIn("hola", agent.read_file(self.root, "src/hello.py"))
 
+    def test_write_file_creates_nested_directories_after_approval(self):
+        with patch("builtins.input", return_value="APLICAR"):
+            result = agent.write_file(self.root, "new/nested/app.py", "print('ok')\\n")
+        self.assertIn("Archivo nuevo creado", result)
+        self.assertEqual((self.root / "new/nested/app.py").read_text(encoding="utf-8"), "print('ok')\\n")
+
+    def test_write_file_creates_backup_before_overwriting(self):
+        target = self.root / "src/hello.py"
+        with patch("builtins.input", return_value="APLICAR"):
+            result = agent.write_file(self.root, "src/hello.py", "print('nuevo')\\n")
+        self.assertIn("Copia de seguridad:", result)
+        backups = list(target.parent.glob("hello.py.unicodeai-*.bak"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), "print('hola')\\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "print('nuevo')\\n")
+
+    def test_write_file_cancel_keeps_original_unchanged(self):
+        target = self.root / "src/hello.py"
+        with patch("builtins.input", return_value="NO"):
+            result = agent.write_file(self.root, "src/hello.py", "print('nuevo')\\n")
+        self.assertIn("cancelado", result)
+        self.assertEqual(target.read_text(encoding="utf-8"), "print('hola')\\n")
+
     def test_blocks_parent_traversal(self):
         with self.assertRaises(ValueError):
             agent.safe_path(self.root, "../outside.txt")
