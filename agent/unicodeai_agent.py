@@ -433,14 +433,17 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
         headers={"Content-Type": "application/json"}, method="POST")
     started = time.perf_counter()
     stop_status = threading.Event()
+    quiet_ui = sys.stdout.isatty() and os.environ.get("UNICODEAI_CLASSIC_UI") != "1"
 
     def show_elapsed() -> None:
         while not stop_status.wait(1.0):
             elapsed = format_elapsed(time.perf_counter() - started)
-            print(f"\r[Nova · generando · {elapsed}] ", end="", flush=True)
+            if not quiet_ui:
+                print(f"\r[Nova · generando · {elapsed}] ", end="", flush=True)
 
     status_thread = threading.Thread(target=show_elapsed, daemon=True)
-    print("[Nova · generando · 00:00]", end="", flush=True)
+    if not quiet_ui:
+        print("[Nova · generando · 00:00]", end="", flush=True)
     status_thread.start()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -462,7 +465,8 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
         stop_status.set()
         status_thread.join(timeout=1.2)
         elapsed = format_elapsed(time.perf_counter() - started)
-        print(f"\r[Nova · generación recibida · {elapsed}]".ljust(48), flush=True)
+        if not quiet_ui:
+            print(f"\r[Nova · generación recibida · {elapsed}]".ljust(48), flush=True)
 
 
 def tool_signature(call: dict[str, Any]) -> str:
@@ -700,14 +704,14 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
     history = [item for item in messages if item.get("role") in {"user", "assistant"}]
     available = max(4, height - 13)
     rendered = []
-    for item in history[-8:]:
+    # Keep complete message text; only the viewport clips older lines.
+    for item in history:
         role = "TÚ" if item.get("role") == "user" else "NOVA"
-        rendered.append((f"  {role}", ""))
+        rendered.append(f"  {role}")
         body = str(item.get("content", ""))
-        # Keep the dashboard compact; the complete conversation remains saved.
         body_lines = _terminal_wrap(body, inner_chat - 4)
-        rendered.extend(("  " + line, "") for line in body_lines[-5:])
-        rendered.append(("", ""))
+        rendered.extend("  " + line for line in body_lines)
+        rendered.append("")
     rendered = rendered[-available:]
     for text, _ in rendered:
         lines.append("│" + fit(text, chat_width - 2).ljust(chat_width - 2) + "│")
@@ -769,6 +773,21 @@ def read_inline_prompt(root, session, messages, max_tokens, temperature, active_
     try:
         tty.setraw(fd)
         draw_terminal_ui(root, session, messages, max_tokens, temperature, active_mode, context_size, manager, draft)
+        size = shutil.get_terminal_size((80, 24))
+        width = max(50, size.columns)
+        sidebar = 29 if width >= 96 else 0
+        chat_width = width - sidebar - (1 if sidebar else 0)
+        composer_row = max(1, size.lines - 2)
+
+        def update_composer(value: str) -> None:
+            available = max(1, chat_width - 7)
+            shown = value[-available:] if value else "Escribe un mensaje…"
+            row_text = ("│  › " + shown)[:chat_width - 1].ljust(chat_width - 1) + "│"
+            sys.stdout.write(f"\033[{composer_row};1H{row_text}")
+            cursor_col = min(chat_width - 1, 6 + len(shown))
+            sys.stdout.write(f"\033[{composer_row};{cursor_col}H")
+            sys.stdout.flush()
+
         while True:
             char = sys.stdin.read(1)
             if char in ("\r", "\n"):
@@ -787,7 +806,7 @@ def read_inline_prompt(root, session, messages, max_tokens, temperature, active_
                         sys.stdin.read(1)
             elif char.isprintable():
                 draft += char
-            draw_terminal_ui(root, session, messages, max_tokens, temperature, active_mode, context_size, manager, draft)
+            update_composer(draft)
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, previous)
 
@@ -948,11 +967,14 @@ def main() -> int:
                 print(color(f"  {token_label} tokens · {metrics['rate']:.2f} {unit} · {metrics['elapsed']:.1f}s{prompt_label}", "90"))
                 tool = parse_tool(answer)
                 if not tool:
-                    print("\n" + color("  Nova", "1;36"))
-                    print("  " + answer.replace("\n", "\n  "))
                     messages.append({"role": "assistant", "content": answer})
                     session["messages"].append({"role": "assistant", "content": answer})
                     finished = True
+                    draw_terminal_ui(root, session, messages, max_tokens, temperature,
+                                     active_mode, args.context, manager)
+                    if not sys.stdout.isatty() or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
+                        print("\n" + color("  Nova", "1;36"))
+                        print("  " + answer.replace("\n", "\n  "))
                     break
                 tool_name = str(tool.get("tool"))
                 signature = tool_signature(tool)
