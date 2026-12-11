@@ -196,7 +196,7 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
     def show_elapsed() -> None:
         while not stop_status.wait(1.0):
             elapsed = format_elapsed(time.perf_counter() - started)
-            print(f"\\r[Nova · pensando · {elapsed}] ", end="", flush=True)
+            print(f"\r[Nova · pensando · {elapsed}] ", end="", flush=True)
 
     status_thread = threading.Thread(target=show_elapsed, daemon=True)
     print("[Nova · pensando · 00:00]", end="", flush=True)
@@ -215,7 +215,7 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
         stop_status.set()
         status_thread.join(timeout=1.2)
         elapsed = format_elapsed(time.perf_counter() - started)
-        print(f"\\r[Nova · respuesta recibida · {elapsed}]".ljust(42), flush=True)
+        print(f"\r[Nova · respuesta recibida · {elapsed}]".ljust(42), flush=True)
 def parse_tool(text: str) -> dict[str, Any] | None:
     cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     if cleaned.startswith("```"):
@@ -302,7 +302,7 @@ def main() -> int:
                     detail = f"{safe_args.get('query', '')!r} en {safe_args.get('path', '.')}"
                 else:
                     detail = str(safe_args.get("path", ""))
-                print(f"\\n[Actividad · ejecutando {tool_name}: {detail}]")
+                print(f"\n[Actividad · ejecutando {tool_name}: {detail}]")
                 tool_started = time.perf_counter()
                 try:
                     result = execute_tool(root, tool)
