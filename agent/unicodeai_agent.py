@@ -557,6 +557,66 @@ def resolve_workspace() -> Path:
     return Path.cwd().resolve()
 
 
+def load_project_guidance(root: Path) -> str:
+    """Load optional, user-authored project instructions from the workspace root."""
+    guidance = root / "UNICODEAI.md"
+    if not guidance.is_file():
+        return ""
+    try:
+        if guidance.stat().st_size > 16_000:
+            return "Existe UNICODEAI.md, pero supera el límite de 16 KB y no se cargó."
+        content = guidance.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError) as exc:
+        return f"No se pudo leer UNICODEAI.md: {type(exc).__name__}: {exc}"
+    if not content:
+        return ""
+    return "INSTRUCCIONES DEL PROYECTO (UNICODEAI.md)\\n" + content
+
+
+def workspace_facts(root: Path) -> str:
+    """Detect a few common project markers without recursively scanning the workspace."""
+    markers = {
+        "pyproject.toml": "Python",
+        "requirements.txt": "Python",
+        "Pipfile": "Python",
+        "package.json": "Node.js / JavaScript",
+        "tsconfig.json": "TypeScript",
+        "Cargo.toml": "Rust",
+        "go.mod": "Go",
+        "pom.xml": "Java / Maven",
+        "build.gradle": "Android / Gradle",
+        "build.gradle.kts": "Android / Kotlin / Gradle",
+        "CMakeLists.txt": "C / C++ / CMake",
+        "project.godot": "Godot",
+        "*.uproject": "Unreal Engine",
+        "pubspec.yaml": "Flutter / Dart",
+    }
+    detected = []
+    for marker, label in markers.items():
+        if "*" in marker:
+            found = next(root.glob(marker), None)
+            exists = found is not None
+        else:
+            exists = (root / marker).is_file()
+        if exists and label not in detected:
+            detected.append(label)
+    entries = []
+    try:
+        for item in sorted(root.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold())):
+            if item.name.startswith(".") or item.name in BLOCKED_PARTS:
+                continue
+            entries.append(("[D] " if item.is_dir() else "[F] ") + item.name)
+            if len(entries) >= 30:
+                entries.append("… (vista inicial limitada a 30 elementos)")
+                break
+    except OSError as exc:
+        entries.append(f"No se pudo enumerar la carpeta: {exc}")
+    lines = ["RESUMEN INICIAL DEL WORKSPACE", f"Ruta: {root}",
+             "Tecnologías detectadas: " + (", ".join(detected) if detected else "sin identificar"),
+             "Elementos de primer nivel:", *(entries or ["(carpeta vacía)"])]
+    return "\\n".join(lines)
+
+
 def ask_int_setting(label: str, default: int, minimum: int, maximum: int) -> int:
     while True:
         raw = input(f"{label} [{default}]: ").strip()
@@ -833,7 +893,13 @@ def main() -> int:
     active_mode = str(session.get("model_mode", args.model))
     if active_mode not in MODEL_PRESETS:
         active_mode = args.model
-    messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": workspace_facts(root)},
+    ]
+    project_guidance = load_project_guidance(root)
+    if project_guidance:
+        messages.append({"role": "system", "content": project_guidance})
     messages.extend({"role": item["role"], "content": item["content"]}
                     for item in session.get("messages", [])
                     if isinstance(item, dict) and item.get("role") in {"user", "assistant"} and isinstance(item.get("content"), str))
@@ -929,7 +995,13 @@ def main() -> int:
                 except Exception as exc:
                     print(color(f"  No se pudo restaurar el modelo de la sesión: {exc}", "31"))
             root = Path(str(session.get("workspace", root))).resolve()
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+            messages = [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": workspace_facts(root)},
+            ]
+            project_guidance = load_project_guidance(root)
+            if project_guidance:
+                messages.append({"role": "system", "content": project_guidance})
             messages.extend({"role": item["role"], "content": item["content"]}
                             for item in session.get("messages", [])
                             if isinstance(item, dict) and item.get("role") in {"user", "assistant"} and isinstance(item.get("content"), str))
