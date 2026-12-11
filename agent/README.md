@@ -39,12 +39,16 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release -j2
 ```
 
-Coloca un archivo GGUF compatible en una carpeta accesible. Después inicia el
-servidor local (ajusta la ruta al archivo):
+Coloca estos tres archivos GGUF en `~/models/`:
 
-```sh
-./build/bin/llama-server -m ~/models/Qwen3-0.6B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -c 4096
-```
+- `Qwen3-0.6B-Q4_K_M.gguf` (fast)
+- `Qwen3-1.7B-Q4_K_M.gguf` (max)
+- `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf` (coder)
+
+Nova inicia y administra `llama-server` automáticamente. No abras otro servidor
+manual en el puerto 8080. Si ya tienes uno ejecutándose en otra sesión de Termux,
+ciérralo con `Ctrl+C` antes de iniciar el agente. El ejecutable esperado es
+`~/llama.cpp/build/bin/llama-server`; puedes cambiarlo con `--llama-server`.
 
 En otra sesión de Termux, clona UniCodeAI Agent una sola vez:
 
@@ -62,7 +66,8 @@ python ~/UniCodeAI/agent/unicodeai_agent.py
 
 Nova detecta automáticamente la carpeta actual como workspace. Al iniciar pregunta
 el máximo de tokens de salida (predeterminado: 768) y la temperatura (predeterminada:
-0.15). Pulsa Enter para aceptar cada valor. Ya no necesitas escribir `--workspace`,
+0.15), carga el modelo `fast` (Qwen3-0.6B) y detecta automáticamente la carpeta actual.
+Pulsa Enter para aceptar cada valor. Ya no necesitas escribir `--workspace`,
 `--max-tokens` ni `--temperature`.
 
 Un token no equivale exactamente a una palabra: es una unidad de texto que puede ser
@@ -71,6 +76,18 @@ Nova en una respuesta. La temperatura controla la variabilidad de sus respuestas
 valores bajos suelen ser más estables y valores altos más variados.
 
 El servidor debe permanecer abierto en la primera sesión.\n\n## Interfaz y sesiones\n\nLa terminal muestra un encabezado tipo chat, separa visualmente los mensajes y presenta métricas y actividad. Las conversaciones se guardan localmente en `~/.unicodeai/sessions/`, fuera de los proyectos. Al volver a abrir Nova desde una carpeta, recupera la sesión más reciente de ese workspace.\n\nComandos disponibles:\n- `/sessions`: ver conversaciones de todas las carpetas.\n- `/new`: iniciar una conversación nueva en el workspace actual.\n- `/switch ID`: cambiar a una sesión guardada; se recupera también su workspace asociado.\n- `/workspace`: mostrar la carpeta de trabajo.\n- `/help` y `/salir`.\n\nLas peticiones claras para listar archivos, como “dame todos los archivos que hay en la carpeta”, se enrutan directamente a la herramienta de listado en vez de depender de que el modelo pequeño produzca JSON correcto.
+
+
+Comandos de modelo:
+- `/model`: mostrar los modelos disponibles.
+- `/model fast`: Qwen3-0.6B para respuestas rápidas.
+- `/model max`: Qwen3-1.7B para tareas generales más exigentes.
+- `/model coder`: Qwen2.5-Coder-1.5B-Instruct para programación.
+
+Solo se carga un GGUF a la vez. El cambio detiene el servidor administrado por Nova,
+inicia el modelo elegido y conserva el historial de la conversación. La selección se
+guarda por sesión. El contexto inicial es de 2048 tokens para moderar el uso de RAM;
+se puede ajustar con `--context`. Los archivos GGUF deben estar descargados previamente.
 
 ## Herramientas y seguridad
 
