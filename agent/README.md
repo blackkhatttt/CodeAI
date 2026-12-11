@@ -13,6 +13,8 @@ local de `llama.cpp` y un modelo GGUF compatible con Qwen3.
 - [x] Métricas de tokens y velocidad cuando llama-server devuelve usage.\n- [x] Caché de listados y bloqueo de llamadas repetidas.\n- [x] Límite de 5 iteraciones de herramientas por solicitud.
 - [x] Instrucciones lingüísticas bilingües mejoradas para español e inglés.
 - [x] Restricción de rutas al workspace y bloqueo de carpetas/archivos sensibles.
+- [x] Detección automática del workspace desde la carpeta actual.
+- [x] Configuración interactiva del límite de tokens y temperatura al iniciar.
 - [ ] Integración nativa GGUF en la app Android. La app actual todavía usa ONNX;
       esta migración no está terminada y no se debe importar un GGUF como si fuera ONNX.
 - [ ] Empaquetado de llama.cpp para Android y selector/descargador GGUF en la app.
@@ -42,16 +44,31 @@ servidor local (ajusta la ruta al archivo):
 ./build/bin/llama-server -m ~/models/Qwen3-0.6B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -c 4096
 ```
 
-En otra sesión de Termux, instala UniCodeAI Agent:
+En otra sesión de Termux, clona UniCodeAI Agent una sola vez:
 
 ```sh
-git clone https://github.com/blackkhatttt/UniCodeAI.git
-cd UniCodeAI
-python agent/unicodeai_agent.py --workspace ~/mi-proyecto --max-tokens 1200 --temperature 0.15
+git clone https://github.com/blackkhatttt/UniCodeAI.git ~/UniCodeAI
 ```
 
-Si el repositorio ya está clonado, ejecuta el script desde su carpeta. El servidor
-debe permanecer abierto en la primera sesión.
+Para iniciar Nova, primero entra a la carpeta del proyecto en el que quieres trabajar
+y ejecuta el agente usando la ruta de su instalación:
+
+```sh
+cd ~/mi-proyecto
+python ~/UniCodeAI/agent/unicodeai_agent.py
+```
+
+Nova detecta automáticamente la carpeta actual como workspace. Al iniciar pregunta
+el máximo de tokens de salida (predeterminado: 1200) y la temperatura (predeterminada:
+0.15). Pulsa Enter para aceptar cada valor. Ya no necesitas escribir `--workspace`,
+`--max-tokens` ni `--temperature`.
+
+Un token no equivale exactamente a una palabra: es una unidad de texto que puede ser
+una palabra, parte de una palabra o un signo. El límite controla cuánto puede generar
+Nova en una respuesta. La temperatura controla la variabilidad de sus respuestas:
+valores bajos suelen ser más estables y valores altos más variados.
+
+El servidor debe permanecer abierto en la primera sesión.
 
 ## Herramientas y seguridad
 
