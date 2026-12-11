@@ -197,7 +197,12 @@ def parse_tool(text: str) -> dict[str, Any] | None:
         value = json.loads(cleaned[start:end + 1])
     except json.JSONDecodeError:
         return None
-    return value if isinstance(value, dict) and isinstance(value.get("args", {}), dict) else None
+    allowed = {"list_files", "read_file", "search_text", "write_file", "run_check"}
+    if not isinstance(value, dict):
+        return None
+    if value.get("tool") not in allowed or not isinstance(value.get("args"), dict):
+        return None
+    return value
 
 def execute_tool(root: Path, call: dict[str, Any]) -> str:
     name, args = call.get("tool"), call.get("args", {})
