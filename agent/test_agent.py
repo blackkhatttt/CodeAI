@@ -117,5 +117,33 @@ class AgentSafetyTests(unittest.TestCase):
         parsed = agent.parse_tool('```json\n{"tool":"list_files","args":{"path":"."}}\n```')
         self.assertEqual(parsed["tool"], "list_files")
 
+
+    def test_natural_spanish_file_listing_requests_are_detected(self):
+        examples = [
+            "dame todos los archivos que hay en la carpeta",
+            "dime los nombres de todos los archivos de esta carpeta",
+            "muéstrame los archivos de aquí",
+            "lista el contenido de esta carpeta",
+        ]
+        for prompt in examples:
+            with self.subTest(prompt=prompt):
+                self.assertTrue(agent.is_explicit_list_request(prompt))
+
+    def test_normal_chat_is_not_a_file_listing_request(self):
+        self.assertFalse(agent.is_explicit_list_request("Cuéntame un chiste"))
+        self.assertFalse(agent.is_explicit_list_request("¿Qué es una carpeta?"))
+
+    def test_sessions_persist_and_load_across_workspaces(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(agent, "SESSION_DIR", Path(folder)):
+                session = agent.make_session(self.root)
+                session["messages"].append({"role": "user", "content": "Hola Nova"})
+                agent.save_session(session)
+                loaded = agent.load_sessions()
+                self.assertEqual(len(loaded), 1)
+                self.assertEqual(loaded[0]["id"], session["id"])
+                self.assertEqual(loaded[0]["workspace"], str(self.root))
+                self.assertEqual(loaded[0]["messages"][0]["content"], "Hola Nova")
+
 if __name__ == "__main__":
     unittest.main()
