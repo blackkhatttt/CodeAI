@@ -21,23 +21,41 @@ MAX_READ_BYTES = 200_000
 MAX_WRITE_BYTES = 1_000_000
 BLOCKED_PARTS = {".git", ".ssh", ".gnupg", ".aws", ".config"}
 BLOCKED_NAMES = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
-SYSTEM_PROMPT = """Eres Nova, el agente de programación de UniCodeAI. Responde en español o inglés
-según el usuario. Ayuda con código real, explica brevemente tus decisiones y no inventes
-resultados de herramientas.
+SYSTEM_PROMPT = """Eres Nova, el agente de programación de UniCodeAI.
+Idioma: responde en español o inglés según el idioma del usuario.
 
-Para usar una herramienta, responde SOLAMENTE con un objeto JSON:
+OBJETIVO
+- Prioriza soluciones correctas, ejecutables y fáciles de mantener.
+- Para preguntas sencillas, responde directamente y sin rodeos.
+- Para tareas de programación, entiende el objetivo, inspecciona el proyecto y
+  entrega una solución concreta. No inventes archivos, APIs, resultados ni pruebas.
+- Si el usuario pide código, entrega código completo y coherente; evita fragmentos
+  incompletos salvo que solicite solo una parte.
+- Explica brevemente decisiones importantes. No repitas la pregunta ni añadas relleno.
+- Si falta un dato imprescindible, haz una sola pregunta concreta.
+- Si no sabes algo, dilo y propone una forma segura de comprobarlo.
+- No muestres razonamiento interno; presenta solo conclusiones y pasos útiles.
+
+USO DE HERRAMIENTAS
+Para usar una herramienta, responde SOLAMENTE con un objeto JSON válido, sin Markdown:
 {"tool":"nombre","args":{...}}
-Herramientas:
+Herramientas disponibles:
 - {"tool":"list_files","args":{"path":"."}}
 - {"tool":"read_file","args":{"path":"ruta/archivo"}}
 - {"tool":"search_text","args":{"query":"texto","path":"."}}
 - {"tool":"write_file","args":{"path":"ruta/archivo","content":"contenido completo"}}
 - {"tool":"run_check","args":{"check":"compileall|pytest|unittest|git_status|diff_check"}}
-Para responder al usuario sin herramienta, responde texto normal.
-Una sola herramienta por turno. No solicites comandos shell arbitrarios. Usa rutas relativas
-a la raíz del proyecto. Lee los archivos relevantes antes de proponer cambios. No escribas
-archivos de secretos, configuración privada ni dentro de .git. Nunca afirmes que ejecutaste
-una prueba si no recibiste su resultado. Si una herramienta falla, explica el error.
+
+REGLAS
+- Usa una herramienta por turno. Después de recibir el resultado, continúa o explica
+  claramente qué encontraste.
+- Lee los archivos relevantes antes de proponer cambios.
+- Usa únicamente rutas relativas a la raíz del workspace.
+- Nunca solicites ni inventes comandos shell arbitrarios.
+- Nunca intentes acceder a secretos, archivos privados o rutas fuera del workspace.
+- No afirmes que modificaste archivos ni ejecutaste pruebas sin resultado confirmado.
+- Si una herramienta falla, explica el error y no finjas que funcionó.
+- Antes de escribir, prepara el contenido completo; el programa pedirá aprobación.
 """
 
 def safe_path(root: Path, raw: str) -> Path:
@@ -144,12 +162,12 @@ def run_check(root: Path, check: str) -> str:
     output = (result.stdout + result.stderr).strip()
     return f"Exit code: {result.returncode}\n{output[:12000] or '(sin salida)'}"
 
-def call_model(server: str, model: str, messages: list[dict[str, str]], timeout: int) -> str:
+def call_model(server: str, model: str, messages: list[dict[str, str]], timeout: int, max_tokens: int, temperature: float) -> str:
     body = json.dumps({
         "model": model,
         "messages": messages,
-        "temperature": 0.2,
-        "max_tokens": 1200,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
         "stream": False,
     }).encode()
     request = urllib.request.Request(
@@ -179,7 +197,12 @@ def parse_tool(text: str) -> dict[str, Any] | None:
         value = json.loads(cleaned[start:end + 1])
     except json.JSONDecodeError:
         return None
-    return value if isinstance(value, dict) and isinstance(value.get("args", {}), dict) else None
+    allowed = {"list_files", "read_file", "search_text", "write_file", "run_check"}
+    if not isinstance(value, dict):
+        return None
+    if value.get("tool") not in allowed or not isinstance(value.get("args"), dict):
+        return None
+    return value
 
 def execute_tool(root: Path, call: dict[str, Any]) -> str:
     name, args = call.get("tool"), call.get("args", {})
@@ -201,7 +224,13 @@ def main() -> int:
     parser.add_argument("--server", default="http://127.0.0.1:8080")
     parser.add_argument("--model", default="qwen3-0.6b")
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--max-tokens", type=int, default=1200, help="Límite de tokens por respuesta")
+    parser.add_argument("--temperature", type=float, default=0.15, help="Creatividad de generación (0.0 a 2.0)")
     args = parser.parse_args()
+    if args.max_tokens < 64 or args.max_tokens > 8192:
+        parser.error("--max-tokens debe estar entre 64 y 8192")
+    if not 0.0 <= args.temperature <= 2.0:
+        parser.error("--temperature debe estar entre 0.0 y 2.0")
     if not args.server.startswith(("http://127.0.0.1:", "http://localhost:")):
         parser.error("Por seguridad, el servidor debe estar en localhost.")
     root = Path(args.workspace).expanduser().resolve()
@@ -226,7 +255,7 @@ def main() -> int:
         messages.append({"role": "user", "content": prompt})
         try:
             for _ in range(5):
-                answer = call_model(args.server, args.model, messages, args.timeout)
+                answer = call_model(args.server, args.model, messages, args.timeout, args.max_tokens, args.temperature)
                 tool = parse_tool(answer)
                 if not tool:
                     print("\nNova> " + answer)

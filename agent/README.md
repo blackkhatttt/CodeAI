@@ -44,7 +44,7 @@ En otra sesión de Termux, instala UniCodeAI Agent:
 ```sh
 git clone https://github.com/blackkhatttt/UniCodeAI.git
 cd UniCodeAI
-python agent/unicodeai_agent.py --workspace ~/mi-proyecto
+python agent/unicodeai_agent.py --workspace ~/mi-proyecto --max-tokens 1200 --temperature 0.15
 ```
 
 Si el repositorio ya está clonado, ejecuta el script desde su carpeta. El servidor
