@@ -1,0 +1,31 @@
+name: Test UniCodeAI Agent
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "agent/**"
+      - "pyproject.toml"
+      - ".github/workflows/test-agent.yml"
+  pull_request:
+    paths:
+      - "agent/**"
+      - "pyproject.toml"
+      - ".github/workflows/test-agent.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile Python files
+        run: python -m compileall -q agent
+      - name: Run agent safety tests
+        run: python -m unittest discover -s agent -p "test_*.py" -v
