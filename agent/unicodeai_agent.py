@@ -833,7 +833,9 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
 
     sys.stdout.write("\033[H\033[2J" + "\n".join(lines))
     if sys.stdin.isatty() and sys.stdout.isatty():
-        sys.stdout.write(f"\033[{max(1, height - 2)};6H")
+        composer_screen_row = max(1, height - 7)
+        composer_screen_col = left_w + 7 if full_layout else 6
+        sys.stdout.write(f"\033[{composer_screen_row};{composer_screen_col}H")
     sys.stdout.flush()
 
 def read_inline_prompt(root, session, messages, max_tokens, temperature, active_mode, context_size, manager) -> str:
@@ -853,7 +855,7 @@ def read_inline_prompt(root, session, messages, max_tokens, temperature, active_
         left_w = 22 if full_layout else 0
         right_w = 27 if right_layout else 0
         chat_width = max(40, width - left_w - right_w - (1 if left_w else 0) - (1 if right_w else 0))
-        composer_row = max(1, size.lines - 2)
+        composer_row = max(1, size.lines - 7)
         composer_col = left_w + 2 if full_layout else 1
 
         def update_composer(value: str) -> None:
