@@ -712,6 +712,8 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
         body_lines = _terminal_wrap(body, inner_chat - 4)
         rendered.extend("  " + line for line in body_lines)
         rendered.append("")
+    for event in session.get("activity", [])[-5:]:
+        rendered.append("  SISTEMA · " + str(event))
     rendered = rendered[-available:]
     for text, _ in rendered:
         lines.append("│" + fit(text, chat_width - 2).ljust(chat_width - 2) + "│")
@@ -936,6 +938,7 @@ def main() -> int:
 
         messages.append({"role": "user", "content": prompt})
         session["messages"].append({"role": "user", "content": prompt})
+        session.setdefault("activity", [])
         if session.get("title") == "Nueva conversación":
             session["title"] = prompt[:64]
         session["updated_at"] = now_iso()
@@ -996,14 +999,25 @@ def main() -> int:
                 messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
                 safe_args = tool.get("args", {})
                 detail = str(safe_args.get("path", ".")) if tool_name in {"read_file", "list_files"} else str(safe_args.get("query", safe_args.get("check", safe_args.get("path", ""))))
-                print(color(f"  Herramienta · {tool_name} → {detail}", "90"))
+                session.setdefault("activity", []).append(f"Ejecutando {tool_name} → {detail}")
+                session["activity"] = session["activity"][-30:]
+                draw_terminal_ui(root, session, messages, max_tokens, temperature,
+                                 active_mode, args.context, manager)
+                if not sys.stdout.isatty() or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
+                    print(color(f"  Herramienta · {tool_name} → {detail}", "90"))
                 tool_started = time.perf_counter()
                 try:
                     result, cache_hit = execute_tool_cached(root, tool, tool_cache)
                 except Exception as exc:
                     result, cache_hit = f"Error de herramienta: {type(exc).__name__}: {exc}", False
                 messages.append({"role": "user", "content": "Resultado de herramienta:\n" + result})
-                print(color(f"  Herramienta terminada · {format_elapsed(time.perf_counter() - tool_started)}" + (" · caché" if cache_hit else ""), "90"))
+                elapsed_tool = format_elapsed(time.perf_counter() - tool_started)
+                session.setdefault("activity", []).append(f"{tool_name} terminó en {elapsed_tool}" + (" · caché" if cache_hit else ""))
+                session["activity"] = session["activity"][-30:]
+                draw_terminal_ui(root, session, messages, max_tokens, temperature,
+                                 active_mode, args.context, manager)
+                if not sys.stdout.isatty() or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
+                    print(color(f"  Herramienta terminada · {elapsed_tool}" + (" · caché" if cache_hit else ""), "90"))
             if not finished:
                 print(color("  Nova · alcancé el límite de 5 pasos de herramientas.", "33"))
             session["messages"] = [{"role": item["role"], "content": item["content"]}
