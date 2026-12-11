@@ -56,13 +56,23 @@ En otra sesión de Termux, clona UniCodeAI Agent una sola vez:
 git clone https://github.com/blackkhatttt/UniCodeAI.git ~/UniCodeAI
 ```
 
-Para iniciar Nova, primero entra a la carpeta del proyecto en el que quieres trabajar
-y ejecuta el agente usando la ruta de su instalación:
+Instala el comando global una sola vez desde el repositorio:
+
+```sh
+cd ~/UniCodeAI
+bash termux/install.sh
+```
+
+Después, desde cualquier proyecto, inicia Nova con:
 
 ```sh
 cd ~/mi-proyecto
-python ~/UniCodeAI/agent/unicodeai_agent.py
+UniCodeAI
 ```
+
+El comando global apunta a esta instalación de UniCodeAI. Si guardaste el repositorio
+en otra ruta o lo moviste, define `UNICODEAI_HOME` con la ruta correcta o vuelve a
+ejecutar el instalador. También puedes pasar opciones al agente después del comando.
 
 Nova detecta automáticamente la carpeta actual como workspace. Al iniciar pregunta
 el máximo de tokens de salida (predeterminado: 768) y la temperatura (predeterminada:
