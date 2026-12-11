@@ -305,26 +305,55 @@ def tool_allowed_for_request(prompt: str, tool_name: str) -> bool:
     return any(re.search(pattern, text, flags=re.IGNORECASE) for pattern in patterns)
 
 
+def resolve_workspace() -> Path:
+    """Use the directory from which the user launched the agent."""
+    return Path.cwd().resolve()
+
+
+def ask_int_setting(label: str, default: int, minimum: int, maximum: int) -> int:
+    while True:
+        raw = input(f"{label} [{default}]: ").strip()
+        if not raw:
+            return default
+        try:
+            value = int(raw)
+        except ValueError:
+            print("Introduce un número entero o pulsa Enter para usar el valor predeterminado.")
+            continue
+        if minimum <= value <= maximum:
+            return value
+        print(f"El valor debe estar entre {minimum} y {maximum}.")
+
+
+def ask_float_setting(label: str, default: float, minimum: float, maximum: float) -> float:
+    while True:
+        raw = input(f"{label} [{default}]: ").strip().replace(",", ".")
+        if not raw:
+            return default
+        try:
+            value = float(raw)
+        except ValueError:
+            print("Introduce un número o pulsa Enter para usar el valor predeterminado.")
+            continue
+        if minimum <= value <= maximum:
+            return value
+        print(f"El valor debe estar entre {minimum} y {maximum}.")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="UniCodeAI Agent local para Termux")
-    parser.add_argument("--workspace", default=".", help="Carpeta del proyecto")
     parser.add_argument("--server", default="http://127.0.0.1:8080")
     parser.add_argument("--model", default="qwen3-0.6b")
     parser.add_argument("--timeout", type=int, default=180)
-    parser.add_argument("--max-tokens", type=int, default=1200, help="Límite de tokens por respuesta")
-    parser.add_argument("--temperature", type=float, default=0.15, help="Creatividad de generación (0.0 a 2.0)")
     args = parser.parse_args()
-    if args.max_tokens < 64 or args.max_tokens > 8192:
-        parser.error("--max-tokens debe estar entre 64 y 8192")
-    if not 0.0 <= args.temperature <= 2.0:
-        parser.error("--temperature debe estar entre 0.0 y 2.0")
     if not args.server.startswith(("http://127.0.0.1:", "http://localhost:")):
         parser.error("Por seguridad, el servidor debe estar en localhost.")
-    root = Path(args.workspace).expanduser().resolve()
-    if not root.is_dir():
-        parser.error("La carpeta de proyecto no existe.")
+    root = resolve_workspace()
+    max_tokens = ask_int_setting("Máximo de tokens de salida (no son palabras; son unidades de texto del modelo)", 1200, 64, 8192)
+    temperature = ask_float_setting("Temperatura (creatividad: 0 = más estable, 2 = más variable)", 0.15, 0.0, 2.0)
     messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
-    print(f"UniCodeAI Agent · Nova · Workspace: {root}")
+    print(f"\nUniCodeAI Agent · Nova · Workspace automático: {root}")
+    print(f"Configuración · máximo de salida: {max_tokens} tokens · temperatura: {temperature}")
     print("Escribe /salir para terminar, /help para ver comandos. El agente es local.")
     while True:
         try:
@@ -345,7 +374,7 @@ def main() -> int:
             seen_tool_calls: set[str] = set()
             finished = False
             for iteration in range(5):
-                answer, metrics = call_model(args.server, args.model, messages, args.timeout, args.max_tokens, args.temperature)
+                answer, metrics = call_model(args.server, args.model, messages, args.timeout, max_tokens, temperature)
                 unit = "tokens/s" if metrics["measured_tokens"] else "palabras/s aprox."
                 token_label = str(metrics["completion_tokens"]) if metrics["measured_tokens"] else f"~{metrics['completion_tokens']}"
                 prompt_label = f" · entrada: {metrics['prompt_tokens']} tokens" if metrics["prompt_tokens"] is not None else ""
