@@ -1,6 +1,7 @@
 import importlib.util
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 MODULE = Path(__file__).with_name("unicodeai_agent.py")
@@ -33,6 +34,31 @@ class AgentSafetyTests(unittest.TestCase):
     def test_blocks_git_directory(self):
         with self.assertRaises(ValueError):
             agent.safe_path(self.root, ".git/config")
+
+    def test_workspace_defaults_to_current_directory(self):
+        original = Path.cwd()
+        try:
+            import os
+            os.chdir(self.root)
+            self.assertEqual(agent.resolve_workspace(), self.root)
+        finally:
+            os.chdir(original)
+
+    def test_token_setting_uses_default_on_empty_input(self):
+        with patch("builtins.input", return_value=""):
+            self.assertEqual(agent.ask_int_setting("Tokens", 1200, 64, 8192), 1200)
+
+    def test_token_setting_accepts_valid_value(self):
+        with patch("builtins.input", side_effect=["abc", "256"]):
+            self.assertEqual(agent.ask_int_setting("Tokens", 1200, 64, 8192), 256)
+
+    def test_temperature_setting_accepts_comma_decimal(self):
+        with patch("builtins.input", return_value="0,7"):
+            self.assertEqual(agent.ask_float_setting("Temperatura", 0.15, 0.0, 2.0), 0.7)
+
+    def test_temperature_setting_uses_default_on_empty_input(self):
+        with patch("builtins.input", return_value=""):
+            self.assertEqual(agent.ask_float_setting("Temperatura", 0.15, 0.0, 2.0), 0.15)
 
     def test_formats_elapsed_time(self):
         self.assertEqual(agent.format_elapsed(0), "00:00")
