@@ -756,15 +756,15 @@ def read_inline_prompt(root, session, messages, max_tokens, temperature, active_
         draw_terminal_ui(root, session, messages, max_tokens, temperature, active_mode, context_size, manager, draft)
         while True:
             char = sys.stdin.read(1)
-            if char in ("\\r", "\\n"):
+            if char in ("\r", "\n"):
                 return draft.strip()
-            if char == "\\x03":
+            if char == "\x03":
                 raise KeyboardInterrupt
-            if char == "\\x04":
+            if char == "\x04":
                 raise EOFError
-            if char in ("\\x7f", "\\b"):
+            if char in ("\x7f", "\b"):
                 draft = draft[:-1]
-            elif char == "\\x1b":
+            elif char == "\x1b":
                 import select
                 if select.select([sys.stdin], [], [], 0.01)[0]:
                     sys.stdin.read(1)
