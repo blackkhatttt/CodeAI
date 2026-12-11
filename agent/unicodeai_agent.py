@@ -44,6 +44,12 @@ OBJETIVO DE PROGRAMACIÓN
 - No muestres razonamiento interno; presenta solo conclusiones, resultados y pasos útiles.
 
 USO DE HERRAMIENTAS
+- La conversación normal es el comportamiento predeterminado: chistes, saludos, charla, preguntas generales, explicaciones y ejemplos de código se responden directamente, sin herramientas.
+- NO uses herramientas solo porque tienes acceso al workspace o porque el usuario menciona programación.
+- Solo solicita una herramienta cuando el usuario pida explícitamente una acción sobre archivos/proyecto: listar su estructura, leer un archivo, buscar dentro de archivos, modificar/crear un archivo o ejecutar una comprobación.
+- Escribir código como respuesta en el chat NO significa crear un archivo. Crear/modificar archivos requiere una petición explícita de guardar o cambiar un archivo del workspace.
+- Si la petición no requiere inspeccionar o cambiar el workspace, responde directamente en lenguaje natural.
+- Si no está claro si el usuario quiere una acción sobre sus archivos, pregunta antes de usar herramientas.
 Para usar una herramienta, responde SOLAMENTE con un objeto JSON válido, sin Markdown:
 {"tool":"nombre","args":{...}}
 Herramientas disponibles:
@@ -57,6 +63,8 @@ REGLAS
 - Usa una herramienta por turno. Después de recibir el resultado, continúa o explica
   claramente qué encontraste.
 - Lee los archivos relevantes antes de proponer cambios.
+- No uses list_files como saludo ni como paso inicial automático; solo cuando el usuario solicite ver/listar/explorar archivos o la estructura del proyecto.
+- No inspecciones el workspace para responder preguntas generales, chistes, conversación casual ni para escribir ejemplos de código en el chat.
 - Usa únicamente rutas relativas a la raíz del workspace.
 - Nunca solicites ni inventes comandos shell arbitrarios.
 - Nunca intentes acceder a secretos, archivos privados o rutas fuera del workspace.
@@ -262,6 +270,41 @@ def execute_tool(root: Path, call: dict[str, Any]) -> str:
         return run_check(root, str(args.get("check", "")))
     raise ValueError("Herramienta desconocida o no permitida.")
 
+def tool_allowed_for_request(prompt: str, tool_name: str) -> bool:
+    """Return True only when the user's latest request clearly authorizes this workspace action."""
+    text = re.sub(r"\s+", " ", prompt.casefold()).strip()
+
+    # Explicit workspace/project/file context is required; ordinary coding discussion is not enough.
+    file_context = r"(?:archivos?|ficheros?|carpetas?|directorios?|workspace|proyecto|c[oó]digo|repositorio|archivo\s+[\w./-]+\.\w+|[\w./-]+\.(?:py|js|ts|tsx|jsx|gd|cpp|h|hpp|json|yml|yaml|md|txt))"
+    action_patterns = {
+        "list_files": (
+            r"\b(?:lista|listar|enumera|muestra|ens[eé]ñame|explora|inspecciona|revisa)\b.{0,90}" + file_context,
+            r"\b(?:archivos?|ficheros?|carpetas?|directorios?|estructura)\b.{0,70}\b(?:del|de mi|en el|en mi)\s+(?:proyecto|workspace|repositorio)\b",
+            r"\b(?:project|workspace|repository)\b.{0,60}\b(?:files|folders|structure|contents)\b",
+            r"\b(?:list|show|inspect|explore)\b.{0,70}\b(?:files|folders|directory|workspace|project)\b",
+        ),
+        "read_file": (
+            r"\b(?:lee|leer|abre|abrir|muestra|mu[eé]strame|revisa|read|open|show)\b.{0,90}\b(?:archivo|fichero|file)\b",
+            r"\b(?:lee|leer|abre|abrir|read|open)\b.{0,70}" + file_context,
+        ),
+        "search_text": (
+            r"\b(?:busca|buscar|encuentra|localiza|search|find)\b.{0,100}\b(?:en|dentro de|entre|in|inside)\b.{0,70}" + file_context,
+            r"\b(?:busca|buscar|encuentra|localiza|search|find)\b.{0,80}\b(?:funci[oó]n|clase|variable|texto|cadena|referencia|s[ií]mbolo)\b",
+        ),
+        "write_file": (
+            r"\b(?:crea|crear|modifica|modificar|edita|editar|guarda|guardar|sobrescribe|actualiza|create|modify|edit|save|overwrite|update)\b.{0,100}\b(?:archivo|fichero|file)\b",
+            r"\b(?:escribe|write)\b.{0,70}\b(?:en|to)\b.{0,60}" + file_context,
+            r"\b(?:agrega|a[nñ]ade|elimina|borra|quita|cambia|reemplaza)\b.{0,100}\b(?:en el archivo|en este archivo|del archivo|del proyecto)\b",
+        ),
+        "run_check": (
+            r"\b(?:ejecuta|ejecutar|corre|correr|run|execute)\b.{0,70}\b(?:pruebas?|tests?|pytest|unittest|compileall|comprobaci[oó]n|validaci[oó]n|git status|diff check)\b",
+            r"\b(?:comprueba|compruebes|verifica|verifiques|ejecuta|run)\b.{0,80}\b(?:el proyecto|mi proyecto|el c[oó]digo|las pruebas|tests)\b",
+        ),
+    }
+    patterns = action_patterns.get(tool_name, ())
+    return any(re.search(pattern, text, flags=re.IGNORECASE) for pattern in patterns)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="UniCodeAI Agent local para Termux")
     parser.add_argument("--workspace", default=".", help="Carpeta del proyecto")
@@ -314,6 +357,13 @@ def main() -> int:
                     finished = True
                     break
 
+                tool_name = str(tool.get("tool"))
+                if not tool_allowed_for_request(prompt, tool_name):
+                    print(f"\n[Guardia · {tool_name} bloqueada: la petición no solicita una acción sobre el workspace]")
+                    messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
+                    messages.append({"role": "user", "content": "El controlador determinó que tu última llamada a herramienta no fue solicitada ni es necesaria para esta petición. No vuelvas a usar herramientas. Responde directamente a la solicitud original en lenguaje natural."})
+                    continue
+
                 signature = tool_signature(tool)
                 if signature in seen_tool_calls:
                     print(f"\n[Protección · llamada repetida detectada: {tool.get('tool')}]")
@@ -330,7 +380,6 @@ def main() -> int:
 
                 seen_tool_calls.add(signature)
                 messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
-                tool_name = str(tool.get("tool"))
                 safe_args = tool.get("args", {})
                 if tool_name == "run_check":
                     detail = str(safe_args.get("check", ""))
