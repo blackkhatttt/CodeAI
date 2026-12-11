@@ -68,7 +68,7 @@ una palabra, parte de una palabra o un signo. El límite controla cuánto puede 
 Nova en una respuesta. La temperatura controla la variabilidad de sus respuestas:
 valores bajos suelen ser más estables y valores altos más variados.
 
-El servidor debe permanecer abierto en la primera sesión.
+El servidor debe permanecer abierto en la primera sesión.\n\n## Interfaz y sesiones\n\nLa terminal muestra un encabezado tipo chat, separa visualmente los mensajes y presenta métricas y actividad. Las conversaciones se guardan localmente en `~/.unicodeai/sessions/`, fuera de los proyectos. Al volver a abrir Nova desde una carpeta, recupera la sesión más reciente de ese workspace.\n\nComandos disponibles:\n- `/sessions`: ver conversaciones de todas las carpetas.\n- `/new`: iniciar una conversación nueva en el workspace actual.\n- `/switch ID`: cambiar a una sesión guardada; se recupera también su workspace asociado.\n- `/workspace`: mostrar la carpeta de trabajo.\n- `/help` y `/salir`.\n\nLas peticiones claras para listar archivos, como “dame todos los archivos que hay en la carpeta”, se enrutan directamente a la herramienta de listado en vez de depender de que el modelo pequeño produzca JSON correcto.
 
 ## Herramientas y seguridad
 
