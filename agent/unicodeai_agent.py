@@ -779,7 +779,7 @@ def read_inline_prompt(root, session, messages, max_tokens, temperature, active_
         width = max(50, size.columns)
         sidebar = 29 if width >= 96 else 0
         chat_width = width - sidebar - (1 if sidebar else 0)
-        composer_row = max(1, size.lines - 2)
+        composer_row = max(1, size.lines - 6)
 
         def update_composer(value: str) -> None:
             available = max(1, chat_width - 7)
