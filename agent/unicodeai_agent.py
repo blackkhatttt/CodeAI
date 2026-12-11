@@ -358,12 +358,6 @@ def main() -> int:
                     break
 
                 tool_name = str(tool.get("tool"))
-                if not tool_allowed_for_request(prompt, tool_name):
-                    print(f"\n[Guardia · {tool_name} bloqueada: la petición no solicita una acción sobre el workspace]")
-                    messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
-                    messages.append({"role": "user", "content": "El controlador determinó que tu última llamada a herramienta no fue solicitada ni es necesaria para esta petición. No vuelvas a usar herramientas. Responde directamente a la solicitud original en lenguaje natural."})
-                    continue
-
                 signature = tool_signature(tool)
                 if signature in seen_tool_calls:
                     print(f"\n[Protección · llamada repetida detectada: {tool.get('tool')}]")
@@ -377,6 +371,13 @@ def main() -> int:
                     print("Nova> Detecté un ciclo de herramientas y lo detuve para evitar repeticiones.")
                     finished = True
                     break
+
+                if not tool_allowed_for_request(prompt, tool_name):
+                    seen_tool_calls.add(signature)
+                    print(f"\n[Guardia · {tool_name} bloqueada: la petición no solicita una acción sobre el workspace]")
+                    messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
+                    messages.append({"role": "user", "content": "El controlador determinó que tu última llamada a herramienta no fue solicitada ni es necesaria para esta petición. No vuelvas a usar herramientas. Responde directamente a la solicitud original en lenguaje natural."})
+                    continue
 
                 seen_tool_calls.add(signature)
                 messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
