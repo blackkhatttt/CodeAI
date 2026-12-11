@@ -715,8 +715,8 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
     for event in session.get("activity", [])[-5:]:
         rendered.append("  SISTEMA · " + str(event))
     rendered = rendered[-available:]
-    for text, _ in rendered:
-        lines.append("│" + fit(text, chat_width - 2).ljust(chat_width - 2) + "│")
+    for line_text in rendered:
+        lines.append("│" + fit(line_text, chat_width - 2).ljust(chat_width - 2) + "│")
     while len(lines) < height - 8:
         lines.append("│" + " " * (chat_width - 2) + "│")
     lines.append(border("├", "─", "┤", chat_width))
