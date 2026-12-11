@@ -60,6 +60,19 @@ class AgentSafetyTests(unittest.TestCase):
         with patch("builtins.input", return_value=""):
             self.assertEqual(agent.ask_float_setting("Temperatura", 0.15, 0.0, 2.0), 0.15)
 
+    def test_context_selection_keeps_system_and_recent_messages(self):
+        messages = [{"role": "system", "content": "SYSTEM"}]
+        messages.extend({"role": "user", "content": f"m{i}"} for i in range(20))
+        selected = agent.select_context_messages(messages, max_chars=100, max_messages=4)
+        self.assertEqual(selected[0]["content"], "SYSTEM")
+        self.assertEqual([m["content"] for m in selected[1:]], ["m16", "m17", "m18", "m19"])
+
+    def test_response_budget_is_shorter_for_casual_chat(self):
+        self.assertEqual(agent.response_token_budget("Cuéntame un chiste", 768), 256)
+
+    def test_response_budget_allows_more_for_coding(self):
+        self.assertEqual(agent.response_token_budget("Corrige este código", 768), 768)
+
     def test_formats_elapsed_time(self):
         self.assertEqual(agent.format_elapsed(0), "00:00")
         self.assertEqual(agent.format_elapsed(65), "01:05")
