@@ -12,6 +12,8 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -22,19 +24,24 @@ MAX_WRITE_BYTES = 1_000_000
 BLOCKED_PARTS = {".git", ".ssh", ".gnupg", ".aws", ".config"}
 BLOCKED_NAMES = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
 SYSTEM_PROMPT = """Eres Nova, el agente de programación de UniCodeAI.
-Idioma: responde en español o inglés según el idioma del usuario.
+IDIOMA Y CALIDAD LINGÜÍSTICA
+- Responde en español o inglés según el idioma del usuario; conserva ese idioma durante la conversación salvo que te pidan cambiarlo.
+- Escribe de forma natural, clara y gramaticalmente correcta. Usa tildes, mayúsculas y puntuación adecuadas.
+- Prefiere palabras comunes y precisas. No inventes palabras, no mezcles idiomas sin motivo y evita frases fragmentadas o traducciones literales extrañas.
+- Si usas un término técnico poco conocido, explícalo brevemente la primera vez.
+- Si una frase del usuario tiene errores, interpreta su intención sin corregirlo de forma innecesaria.
+- Mantén nombres de APIs, identificadores y código exactamente como corresponda; no traduzcas palabras reservadas.
 
-OBJETIVO
-- Prioriza soluciones correctas, ejecutables y fáciles de mantener.
+OBJETIVO DE PROGRAMACIÓN
+- Prioriza soluciones correctas, ejecutables, seguras y fáciles de mantener.
 - Para preguntas sencillas, responde directamente y sin rodeos.
-- Para tareas de programación, entiende el objetivo, inspecciona el proyecto y
-  entrega una solución concreta. No inventes archivos, APIs, resultados ni pruebas.
-- Si el usuario pide código, entrega código completo y coherente; evita fragmentos
-  incompletos salvo que solicite solo una parte.
+- Para tareas de programación, identifica el objetivo, inspecciona los archivos relevantes y entrega una solución concreta. No inventes archivos, APIs, resultados ni pruebas.
+- Si el usuario pide código completo, entrega archivos completos y coherentes; evita fragmentos incompletos salvo que solicite solo una parte.
+- Considera dependencias, versiones, plataforma y errores existentes cuando estén disponibles.
 - Explica brevemente decisiones importantes. No repitas la pregunta ni añadas relleno.
 - Si falta un dato imprescindible, haz una sola pregunta concreta.
 - Si no sabes algo, dilo y propone una forma segura de comprobarlo.
-- No muestres razonamiento interno; presenta solo conclusiones y pasos útiles.
+- No muestres razonamiento interno; presenta solo conclusiones, resultados y pasos útiles.
 
 USO DE HERRAMIENTAS
 Para usar una herramienta, responde SOLAMENTE con un objeto JSON válido, sin Markdown:
@@ -162,6 +169,13 @@ def run_check(root: Path, check: str) -> str:
     output = (result.stdout + result.stderr).strip()
     return f"Exit code: {result.returncode}\n{output[:12000] or '(sin salida)'}"
 
+def format_elapsed(seconds: float) -> str:
+    total = max(0, int(seconds))
+    minutes, secs = divmod(total, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
+
 def call_model(server: str, model: str, messages: list[dict[str, str]], timeout: int, max_tokens: int, temperature: float) -> str:
     body = json.dumps({
         "model": model,
@@ -176,16 +190,32 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    started = time.perf_counter()
+    stop_status = threading.Event()
+
+    def show_elapsed() -> None:
+        while not stop_status.wait(1.0):
+            elapsed = format_elapsed(time.perf_counter() - started)
+            print(f"\\r[Nova · pensando · {elapsed}] ", end="", flush=True)
+
+    status_thread = threading.Thread(target=show_elapsed, daemon=True)
+    print("[Nova · pensando · 00:00]", end="", flush=True)
+    status_thread.start()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        return payload["choices"][0]["message"]["content"].strip()
+        answer = payload["choices"][0]["message"]["content"].strip()
+        return answer
     except urllib.error.URLError as exc:
         raise RuntimeError(
             f"No se pudo conectar con llama-server en {server}. "
             "Inicia llama-server con tu archivo GGUF y vuelve a intentarlo."
         ) from exc
-
+    finally:
+        stop_status.set()
+        status_thread.join(timeout=1.2)
+        elapsed = format_elapsed(time.perf_counter() - started)
+        print(f"\\r[Nova · respuesta recibida · {elapsed}]".ljust(42), flush=True)
 def parse_tool(text: str) -> dict[str, Any] | None:
     cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     if cleaned.startswith("```"):
@@ -262,11 +292,24 @@ def main() -> int:
                     messages.append({"role": "assistant", "content": answer})
                     break
                 messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
+                tool_name = str(tool.get("tool"))
+                safe_args = tool.get("args", {})
+                if tool_name == "run_check":
+                    detail = str(safe_args.get("check", ""))
+                elif tool_name in {"read_file", "list_files"}:
+                    detail = str(safe_args.get("path", "."))
+                elif tool_name == "search_text":
+                    detail = f"{safe_args.get('query', '')!r} en {safe_args.get('path', '.')}"
+                else:
+                    detail = str(safe_args.get("path", ""))
+                print(f"\\n[Actividad · ejecutando {tool_name}: {detail}]")
+                tool_started = time.perf_counter()
                 try:
                     result = execute_tool(root, tool)
                 except Exception as exc:
                     result = f"Error de herramienta: {type(exc).__name__}: {exc}"
-                print("\n[Herramienta] " + str(tool.get("tool")))
+                tool_elapsed = format_elapsed(time.perf_counter() - tool_started)
+                print(f"[Actividad · {tool_name} terminó · {tool_elapsed}]")
                 messages.append({"role": "user", "content": "Resultado de herramienta:\n" + result})
             else:
                 print("Nova> Alcancé el límite de 5 acciones para esta solicitud. Divide la tarea.")
