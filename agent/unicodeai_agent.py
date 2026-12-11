@@ -186,6 +186,30 @@ def format_elapsed(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
 
 
+
+def select_context_messages(messages, max_chars=10000, max_messages=12):
+    """Keep the system prompt and newest turns to reduce prompt evaluation."""
+    if not messages:
+        return []
+    system = messages[0] if messages[0].get("role") == "system" else None
+    conversation = messages[1:] if system else messages[:]
+    selected = []
+    used = len(system.get("content", "")) if system else 0
+    for item in reversed(conversation[-max_messages:]):
+        size = len(item.get("content", ""))
+        if selected and used + size > max_chars:
+            break
+        selected.append(item)
+        used += size
+    selected.reverse()
+    return ([system] if system else []) + selected
+
+
+def response_token_budget(prompt, configured_limit):
+    """Limit casual answers; preserve more output room for coding tasks."""
+    words = ("código", "codigo", "programa", "función", "funcion", "archivo", "error", "debug", "implementa", "modifica", "crea", "proyecto", "code", "function", "file", "bug", "implement", "project")
+    return min(configured_limit, 768 if any(word in prompt.casefold() for word in words) else 256)
+
 def call_model(server: str, model: str, messages: list[dict[str, str]], timeout: int, max_tokens: int, temperature: float) -> tuple[str, dict[str, Any]]:
     body = json.dumps({"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens, "stream": False}).encode()
     request = urllib.request.Request(server.rstrip("/") + "/v1/chat/completions", data=body,
@@ -417,7 +441,7 @@ def main() -> int:
     if not args.server.startswith(("http://127.0.0.1:", "http://localhost:")):
         parser.error("Por seguridad, el servidor debe estar en localhost.")
     root = resolve_workspace()
-    max_tokens = ask_int_setting("Máximo de tokens de salida (no son palabras; son unidades de texto del modelo)", 1200, 64, 8192)
+    max_tokens = ask_int_setting("Máximo de tokens de salida (límite superior)", 768, 64, 4096)
     temperature = ask_float_setting("Temperatura (creatividad: 0 = más estable, 2 = más variable)", 0.15, 0.0, 2.0)
     saved = load_sessions()
     session = next((item for item in saved if item.get("workspace") == str(root)), None) or make_session(root)
@@ -496,7 +520,7 @@ def main() -> int:
                 messages.append({"role": "user", "content": "Resultado de herramienta list_files:\n" + result + "\nResume el listado de forma clara y no repitas la herramienta."})
                 print(color(f"  Sistema · listado obtenido ({len(result.splitlines())} entradas)", "90"))
             for iteration in range(5):
-                answer, metrics = call_model(args.server, args.model, messages, args.timeout, max_tokens, temperature)
+                answer, metrics = call_model(args.server, args.model, select_context_messages(messages), args.timeout, response_token_budget(prompt, max_tokens), temperature)
                 unit = "tokens/s" if metrics["measured_tokens"] else "palabras/s aprox."
                 token_label = str(metrics["completion_tokens"]) if metrics["measured_tokens"] else f"~{metrics['completion_tokens']}"
                 prompt_label = f" · contexto: {metrics['prompt_tokens']} tokens" if metrics["prompt_tokens"] is not None else ""

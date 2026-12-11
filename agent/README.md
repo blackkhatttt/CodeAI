@@ -10,7 +10,9 @@ local de `llama.cpp` y un modelo GGUF compatible con Qwen3.
 - [x] Escritura con vista previa y confirmación explícita.
 - [x] Comprobaciones predefinidas con confirmación.
 - [x] Indicador de actividad y cronómetro de generación y herramientas.
-- [x] Métricas de tokens y velocidad cuando llama-server devuelve usage.\n- [x] Caché de listados y bloqueo de llamadas repetidas.\n- [x] Límite de 5 iteraciones de herramientas por solicitud.
+- [x] Métricas de tokens y velocidad cuando llama-server devuelve usage.\n- [x] Caché de listados y bloqueo de llamadas repetidas.
+- [x] Contexto acotado al prompt de sistema y los 12 mensajes recientes (máximo 10.000 caracteres).
+- [x] Presupuesto adaptativo de salida: hasta 256 tokens para charla y 768 para tareas de código.\n- [x] Límite de 5 iteraciones de herramientas por solicitud.
 - [x] Instrucciones lingüísticas bilingües mejoradas para español e inglés.
 - [x] Restricción de rutas al workspace y bloqueo de carpetas/archivos sensibles.
 - [x] Detección automática del workspace desde la carpeta actual.
@@ -59,7 +61,7 @@ python ~/UniCodeAI/agent/unicodeai_agent.py
 ```
 
 Nova detecta automáticamente la carpeta actual como workspace. Al iniciar pregunta
-el máximo de tokens de salida (predeterminado: 1200) y la temperatura (predeterminada:
+el máximo de tokens de salida (predeterminado: 768) y la temperatura (predeterminada:
 0.15). Pulsa Enter para aceptar cada valor. Ya no necesitas escribir `--workspace`,
 `--max-tokens` ni `--temperature`.
 
@@ -85,7 +87,7 @@ La primera versión solo permite estas comprobaciones:
 
 Antes de ejecutar una herramienta, el controlador comprueba que la petición actual solicite explícitamente una acción sobre archivos o el proyecto. Chistes, saludos, preguntas generales y ejemplos de código en el chat no autorizan inspecciones del workspace. Si el modelo intenta usar una herramienta sin esa intención, la llamada se bloquea y se le pide responder directamente.
 
-Durante cada solicitud, la terminal muestra el tiempo de generación, los tokens de salida y la velocidad cuando llama-server informa esos datos; si no los informa, muestra una estimación basada en palabras. También muestra la herramienta, su objetivo, duración y si reutilizó un resultado de caché. El cronómetro mide tiempo real; no revela razonamiento interno ni muestra tokens parciales. Las llamadas idénticas se bloquean y el ciclo se detiene al alcanzar 5 iteraciones.
+Durante cada solicitud, la terminal muestra el tiempo de generación, los tokens de salida y la velocidad cuando llama-server informa esos datos; si no los informa, muestra una estimación basada en palabras. También muestra la herramienta, su objetivo, duración y si reutilizó un resultado de caché. El cronómetro mide tiempo real; no revela razonamiento interno ni muestra tokens parciales. Las llamadas idénticas se bloquean y el ciclo se detiene al alcanzar 5 iteraciones. Para reducir el tiempo de evaluación del prompt, cada petición conserva el mensaje de sistema y como máximo los 12 mensajes más recientes, con un límite aproximado de 10.000 caracteres.
 
 No existe ejecución de shell arbitraria. Las rutas fuera del workspace, enlaces que
 escapen de él, `.git`, archivos `.env` y carpetas privadas están bloqueados.
