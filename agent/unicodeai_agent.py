@@ -17,6 +17,8 @@ import sys
 import shutil
 import textwrap
 import threading
+import termios
+import tty
 import time
 import uuid
 from datetime import datetime, timezone
@@ -255,15 +257,15 @@ def response_token_budget(prompt, configured_limit):
 
 MODEL_PRESETS = {
     "fast": {
-        "label": "Qwen3-0.6B · rápido",
+        "label": "Nova — rápido",
         "file": "Qwen3-0.6B-Q4_K_M.gguf",
     },
     "max": {
-        "label": "Qwen3-1.7B · general",
+        "label": "Nova — máximo",
         "file": "Qwen3-1.7B-Q4_K_M.gguf",
     },
     "coder": {
-        "label": "Qwen2.5-Coder-1.5B-Instruct · programación",
+        "label": "Nova — coder",
         "file": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
     },
 }
@@ -651,7 +653,7 @@ def _terminal_wrap(value: str, width: int) -> list[str]:
 
 def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[str, str]],
                      max_tokens: int, temperature: float, active_mode: str,
-                     context_size: int, manager: ManagedModelServer) -> None:
+                     context_size: int, manager: ManagedModelServer, draft: str = "") -> None:
     """Draw a responsive OpenCode-inspired terminal dashboard without extra dependencies."""
     if not sys.stdout.isatty() or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
         return
@@ -697,7 +699,7 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
     while len(lines) < height - 8:
         lines.append("│" + " " * (chat_width - 2) + "│")
     lines.append(border("├", "─", "┤", chat_width))
-    composer = "  › Escribe un mensaje…"
+    composer = "  › " + (draft if draft else "Escribe un mensaje…")
     lines.append("│" + fit(composer, chat_width - 2).ljust(chat_width - 2) + "│")
     lines.append(border("└", "─", "┘", chat_width))
 
@@ -734,8 +736,45 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
 
     footer = "  /help  /sessions  /new  /model  /workspace  /salir"
     lines.append(fit(footer, width))
+    composer_row = len(lines) - 1
     sys.stdout.write("\033[2J\033[H" + "\n".join(lines) + "\n")
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        cursor_col = min(chat_width - 1, 5 + len(draft))
+        sys.stdout.write(f"\033[{composer_row};{cursor_col}H")
     sys.stdout.flush()
+
+
+def read_inline_prompt(root, session, messages, max_tokens, temperature, active_mode, context_size, manager) -> str:
+    """Read keystrokes inside the dashboard composer (Termux/Linux TTY)."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()) or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
+        return input(color("  Tú  › ", "1;32")).strip()
+    fd = sys.stdin.fileno()
+    previous = termios.tcgetattr(fd)
+    draft = ""
+    try:
+        tty.setraw(fd)
+        draw_terminal_ui(root, session, messages, max_tokens, temperature, active_mode, context_size, manager, draft)
+        while True:
+            char = sys.stdin.read(1)
+            if char in ("\\r", "\\n"):
+                return draft.strip()
+            if char == "\\x03":
+                raise KeyboardInterrupt
+            if char == "\\x04":
+                raise EOFError
+            if char in ("\\x7f", "\\b"):
+                draft = draft[:-1]
+            elif char == "\\x1b":
+                import select
+                if select.select([sys.stdin], [], [], 0.01)[0]:
+                    sys.stdin.read(1)
+                    if select.select([sys.stdin], [], [], 0.01)[0]:
+                        sys.stdin.read(1)
+            elif char.isprintable():
+                draft += char
+            draw_terminal_ui(root, session, messages, max_tokens, temperature, active_mode, context_size, manager, draft)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, previous)
 
 
 def main() -> int:
@@ -770,10 +809,9 @@ def main() -> int:
     atexit.register(manager.stop)
     session["model_mode"] = active_mode
     while True:
-        draw_terminal_ui(root, session, messages, max_tokens, temperature,
-                         active_mode, args.context, manager)
         try:
-            prompt = input(color("  Tú  › ", "1;32")).strip()
+            prompt = read_inline_prompt(root, session, messages, max_tokens, temperature,
+                                        active_mode, args.context, manager)
         except (EOFError, KeyboardInterrupt):
             save_session(session)
             print("\n" + color("  Sesión guardada. Hasta luego.", "90"))
@@ -792,9 +830,9 @@ def main() -> int:
             print("  /new            Crear una conversación nueva")
             print("  /switch ID      Abrir una sesión guardada")
             print("  /model          Listar modelos disponibles")
-            print("  /model fast     Qwen3-0.6B (rápido)")
-            print("  /model max      Qwen3-1.7B (general)")
-            print("  /model coder    Qwen2.5-Coder-1.5B (programación)")
+            print("  /model fast     Nova — rápido")
+            print("  /model max      Nova — máximo")
+            print("  /model coder    Nova — coder")
             print("  /workspace      Mostrar la carpeta de trabajo actual")
             print("  /help           Mostrar esta ayuda")
             print("  /salir          Guardar y salir")
