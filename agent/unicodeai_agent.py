@@ -14,6 +14,8 @@ import os
 import re
 import subprocess
 import sys
+import shutil
+import textwrap
 import threading
 import time
 import uuid
@@ -633,6 +635,109 @@ def is_explicit_list_request(prompt: str) -> bool:
     )
     return any(re.search(pattern, text) for pattern in patterns)
 
+
+def _terminal_wrap(value: str, width: int) -> list[str]:
+    value = str(value).replace("\t", "    ")
+    if width < 8:
+        return [value[:max(1, width)]]
+    output = []
+    for paragraph in value.splitlines() or [""]:
+        output.extend(textwrap.wrap(
+            paragraph, width=width, replace_whitespace=False,
+            drop_whitespace=True, break_long_words=True, break_on_hyphens=False
+        ) or [""])
+    return output
+
+
+def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[str, str]],
+                     max_tokens: int, temperature: float, active_mode: str,
+                     context_size: int, manager: ManagedModelServer) -> None:
+    """Draw a responsive OpenCode-inspired terminal dashboard without extra dependencies."""
+    if not sys.stdout.isatty() or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
+        return
+
+    size = shutil.get_terminal_size((80, 24))
+    width, height = max(50, size.columns), max(16, size.lines)
+    sidebar = 29 if width >= 96 else 0
+    chat_width = width - sidebar - (1 if sidebar else 0)
+    inner_chat = max(24, chat_width - 4)
+    inner_side = max(18, sidebar - 4)
+    lines = []
+
+    def fit(text: str, limit: int) -> str:
+        text = str(text)
+        return text if len(text) <= limit else text[:max(0, limit - 1)] + "…"
+
+    def border(left: str, fill: str, right: str, total: int) -> str:
+        return left + fill * max(0, total - 2) + right
+
+    title = " UniCodeAI · Nova "
+    lines.append(border("┌", "─", "┐", chat_width))
+    lines.append("│" + fit(title, chat_width - 2).ljust(chat_width - 2) + "│")
+    recent = load_sessions()[:4]
+    tabs = "  ".join(("● " if item.get("id") == session.get("id") else "○ ") +
+                     fit(item.get("title", "Chat"), 14) for item in recent)
+    lines.append("│" + fit(tabs or "  Nueva conversación", chat_width - 2).ljust(chat_width - 2) + "│")
+    lines.append(border("├", "─", "┤", chat_width))
+
+    history = [item for item in messages if item.get("role") in {"user", "assistant"}]
+    available = max(4, height - 13)
+    rendered = []
+    for item in history[-8:]:
+        role = "TÚ" if item.get("role") == "user" else "NOVA"
+        rendered.append((f"  {role}", ""))
+        body = str(item.get("content", ""))
+        # Keep the dashboard compact; the complete conversation remains saved.
+        body_lines = _terminal_wrap(body, inner_chat - 4)
+        rendered.extend(("  " + line, "") for line in body_lines[-5:])
+        rendered.append(("", ""))
+    rendered = rendered[-available:]
+    for text, _ in rendered:
+        lines.append("│" + fit(text, chat_width - 2).ljust(chat_width - 2) + "│")
+    while len(lines) < height - 8:
+        lines.append("│" + " " * (chat_width - 2) + "│")
+    lines.append(border("├", "─", "┤", chat_width))
+    composer = "  › Escribe un mensaje…"
+    lines.append("│" + fit(composer, chat_width - 2).ljust(chat_width - 2) + "│")
+    lines.append(border("└", "─", "┘", chat_width))
+
+    if sidebar:
+        side = []
+        side.append("┌" + "─" * (sidebar - 2) + "┐")
+        side.append("│" + fit("  NOVA · CONTEXTO", sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + " " * (sidebar - 2) + "│")
+        chars = sum(len(str(m.get("content", ""))) for m in messages)
+        used = min(context_size, max(0, chars // 4))
+        pct = min(100, round(used * 100 / max(1, context_size)))
+        side.append("│" + fit(f"  {used:,} / {context_size:,} tokens", sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + fit(f"  {pct}% utilizado", sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + " " * (sidebar - 2) + "│")
+        side.append("│" + fit("  MODELO ACTIVO", sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + fit("  " + MODEL_PRESETS[active_mode]["label"], sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + " " * (sidebar - 2) + "│")
+        side.append("│" + fit("  SESIÓN", sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + fit("  " + str(session.get("id", "")), sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + fit("  " + str(session.get("title", "")), sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + " " * (sidebar - 2) + "│")
+        side.append("│" + fit("  WORKSPACE", sidebar - 2).ljust(sidebar - 2) + "│")
+        workspace = str(root)
+        for part in _terminal_wrap(workspace, sidebar - 6)[:3]:
+            side.append("│" + fit("  " + part, sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + " " * (sidebar - 2) + "│")
+        side.append("│" + fit(f"  Salida: {max_tokens} tokens", sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("│" + fit(f"  Temp.: {temperature:g}", sidebar - 2).ljust(sidebar - 2) + "│")
+        side.append("└" + "─" * (sidebar - 2) + "┘")
+        while len(side) < len(lines):
+            side.insert(-1, "│" + " " * (sidebar - 2) + "│")
+        side = side[:len(lines)]
+        lines = [left + " " + right for left, right in zip(lines, side)]
+
+    footer = "  /help  /sessions  /new  /model  /workspace  /salir"
+    lines.append(fit(footer, width))
+    sys.stdout.write("\033[2J\033[H" + "\n".join(lines) + "\n")
+    sys.stdout.flush()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="UniCodeAI Agent local para Termux")
     parser.add_argument("--server", default="http://127.0.0.1:8080")
@@ -664,13 +769,11 @@ def main() -> int:
         return 1
     atexit.register(manager.stop)
     session["model_mode"] = active_mode
-    print(color(f"  Modelo cargado: {active_label}", "90"))
-    print_header(root, session, max_tokens, temperature, active_mode)
-    if session.get("messages"):
-        print(color(f"  Conversación recuperada · {len(session['messages'])} mensajes", "90"))
     while True:
+        draw_terminal_ui(root, session, messages, max_tokens, temperature,
+                         active_mode, args.context, manager)
         try:
-            prompt = input(color("\n  Tú  › ", "1;32")).strip()
+            prompt = input(color("  Tú  › ", "1;32")).strip()
         except (EOFError, KeyboardInterrupt):
             save_session(session)
             print("\n" + color("  Sesión guardada. Hasta luego.", "90"))
