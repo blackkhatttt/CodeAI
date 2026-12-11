@@ -791,9 +791,9 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
         rendered.append("")
     rendered.extend("  · " + str(event) for event in session.get("activity", [])[-4:])
     center.extend(row(item, center_w) for item in rendered[-available:])
-    while len(center) < body_height - 4:
+    while len(center) < body_height - 3:
         center.append(row("", center_w))
-    center = center[:body_height - 4]
+    center = center[:body_height - 3]
     center += [border("├", "─", "┤", center_w),
                row("  › " + (draft or "Escribe tu mensaje…"), center_w),
                border("└", "─", "┘", center_w)]
