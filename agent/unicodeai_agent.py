@@ -7,10 +7,12 @@ workspace-scoped tools; file writes and test commands require user approval.
 from __future__ import annotations
 
 import argparse
+import atexit
 import difflib
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -209,6 +211,164 @@ def response_token_budget(prompt, configured_limit):
     """Limit casual answers; preserve more output room for coding tasks."""
     words = ("código", "codigo", "programa", "función", "funcion", "archivo", "error", "debug", "implementa", "modifica", "crea", "proyecto", "code", "function", "file", "bug", "implement", "project")
     return min(configured_limit, 768 if any(word in prompt.casefold() for word in words) else 256)
+
+
+MODEL_PRESETS = {
+    "fast": {
+        "label": "Qwen3-0.6B · rápido",
+        "file": "Qwen3-0.6B-Q4_K_M.gguf",
+    },
+    "max": {
+        "label": "Qwen3-1.7B · general",
+        "file": "Qwen3-1.7B-Q4_K_M.gguf",
+    },
+    "coder": {
+        "label": "Qwen2.5-Coder-1.5B-Instruct · programación",
+        "file": "Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+    },
+}
+
+
+class ManagedModelServer:
+    """Own exactly one local llama-server process and switch its GGUF safely."""
+
+    def __init__(self, server_url: str, binary: Path, models_dir: Path,
+                 context_size: int = 2048, startup_timeout: int = 180):
+        self.server_url = server_url.rstrip("/")
+        self.binary = binary.expanduser()
+        self.models_dir = models_dir.expanduser()
+        self.context_size = context_size
+        self.startup_timeout = startup_timeout
+        self.process = None
+        self.active_mode = None
+        self.log_path = Path.home() / ".unicodeai" / "llama-server.log"
+        self.log_handle = None
+
+    def _health(self) -> bool:
+        request = urllib.request.Request(self.server_url + "/health", method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=2) as response:
+                return response.status == 200
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return False
+
+    def _stop_process(self) -> None:
+        process = self.process
+        self.process = None
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        if self.log_handle is not None:
+            self.log_handle.close()
+            self.log_handle = None
+
+    def _log_tail(self) -> str:
+        try:
+            lines = self.log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            return "\n".join(lines[-18:])[-3500:]
+        except OSError:
+            return "(No se pudo leer el registro de llama-server.)"
+
+    def _start_process(self, mode: str) -> None:
+        preset = MODEL_PRESETS[mode]
+        model_path = self.models_dir / preset["file"]
+        if not self.binary.is_file():
+            raise RuntimeError(
+                f"No encuentro llama-server en {self.binary}. "
+                "Comprueba la ruta de compilación de llama.cpp."
+            )
+        if not model_path.is_file():
+            raise RuntimeError(
+                f"No encuentro el modelo {model_path}. "
+                "Comprueba el nombre y la carpeta ~/models."
+            )
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        self.log_handle = self.log_path.open("w", encoding="utf-8")
+        command = [
+            str(self.binary), "-m", str(model_path),
+            "--host", "127.0.0.1",
+            "--port", self.server_url.rsplit(":", 1)[-1],
+            "-c", str(self.context_size),
+            "--parallel", "1",
+        ]
+        try:
+            self.process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL,
+                stdout=self.log_handle, stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            self.log_handle.close()
+            self.log_handle = None
+            raise RuntimeError(f"No se pudo iniciar llama-server: {exc}") from exc
+
+        deadline = time.monotonic() + self.startup_timeout
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                details = self._log_tail()
+                self._stop_process()
+                raise RuntimeError(
+                    "llama-server se cerró durante el arranque.\n" + details
+                )
+            if self._health():
+                self.active_mode = mode
+                return
+            time.sleep(1)
+
+        details = self._log_tail()
+        self._stop_process()
+        raise RuntimeError(
+            f"llama-server no estuvo listo en {self.startup_timeout} segundos.\n"
+            + details
+        )
+
+    def start(self, mode: str = "fast") -> str:
+        if mode not in MODEL_PRESETS:
+            raise ValueError("Modelo desconocido. Usa fast, max o coder.")
+        if self._health():
+            raise RuntimeError(
+                "Ya hay un servidor respondiendo en el puerto configurado. "
+                "Cierra el llama-server anterior con Ctrl+C en su otra sesión "
+                "de Termux y vuelve a iniciar Nova."
+            )
+        self._start_process(mode)
+        return MODEL_PRESETS[mode]["label"]
+
+    def switch(self, mode: str) -> str:
+        if mode not in MODEL_PRESETS:
+            raise ValueError("Modelo desconocido. Usa fast, max o coder.")
+        if mode == self.active_mode and self._health():
+            return MODEL_PRESETS[mode]["label"] + " (ya estaba activo)"
+        previous = self.active_mode
+        self._stop_process()
+        try:
+            self._start_process(mode)
+        except Exception:
+            self.active_mode = None
+            if previous and previous != mode:
+                try:
+                    self._start_process(previous)
+                except Exception:
+                    self.active_mode = None
+            raise
+        return MODEL_PRESETS[mode]["label"]
+
+    def stop(self) -> None:
+        self._stop_process()
+        self.active_mode = None
+
+
+def print_model_menu(active_mode: str | None) -> None:
+    print("\n  MODELOS DISPONIBLES")
+    for mode, preset in MODEL_PRESETS.items():
+        marker = "●" if mode == active_mode else " "
+        print(f"  {marker} /model {mode:<5} {preset['label']}")
+    print("  Solo se mantiene un modelo cargado a la vez.")
+
 
 def call_model(server: str, model: str, messages: list[dict[str, str]], timeout: int, max_tokens: int, temperature: float) -> tuple[str, dict[str, Any]]:
     body = json.dumps({"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens, "stream": False}).encode()
@@ -413,14 +573,14 @@ def print_sessions(active_id: str) -> None:
 def color(value: str, code: str) -> str:
     return value if os.environ.get("NO_COLOR") else f"\033[{code}m{value}\033[0m"
 
-def print_header(root: Path, session: dict[str, Any], max_tokens: int, temperature: float) -> None:
+def print_header(root: Path, session: dict[str, Any], max_tokens: int, temperature: float, active_mode: str) -> None:
     print("\n" + color("╭──────────────────────────────────────────────────────╮", "36"))
     print(color("│", "36") + color("  UNICODEAI  /  NOVA", "1;36") + " " * 34 + color("│", "36"))
     print(color("├──────────────────────────────────────────────────────┤", "36"))
     print(color("│", "36") + f"  Proyecto : {str(root)[-42:]}".ljust(55) + color("│", "36"))
-    print(color("│", "36") + f"  Sesión   : {session['id']} · {max_tokens} tokens · temp {temperature}".ljust(55) + color("│", "36"))
+    print(color("│", "36") + f"  Sesión   : {session['id']} · {active_mode} · {max_tokens} tokens".ljust(55) + color("│", "36"))
     print(color("╰──────────────────────────────────────────────────────╯", "36"))
-    print(color("  /help  /sessions  /new  /switch ID  /workspace  /salir", "90"))
+    print(color("  /help  /sessions  /new  /switch ID  /model  /workspace  /salir", "90"))
 
 def is_explicit_list_request(prompt: str) -> bool:
     text = re.sub(r"\s+", " ", prompt.casefold()).strip()
@@ -435,7 +595,10 @@ def is_explicit_list_request(prompt: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="UniCodeAI Agent local para Termux")
     parser.add_argument("--server", default="http://127.0.0.1:8080")
-    parser.add_argument("--model", default="qwen3-0.6b")
+    parser.add_argument("--model", choices=tuple(MODEL_PRESETS), default="fast", help="Modelo inicial: fast, max o coder")
+    parser.add_argument("--models-dir", default=str(Path.home() / "models"))
+    parser.add_argument("--llama-server", default=str(Path.home() / "llama.cpp" / "build" / "bin" / "llama-server"))
+    parser.add_argument("--context", type=int, default=2048)
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
     if not args.server.startswith(("http://127.0.0.1:", "http://localhost:")):
@@ -443,13 +606,25 @@ def main() -> int:
     root = resolve_workspace()
     max_tokens = ask_int_setting("Máximo de tokens de salida (límite superior)", 768, 64, 4096)
     temperature = ask_float_setting("Temperatura (creatividad: 0 = más estable, 2 = más variable)", 0.15, 0.0, 2.0)
+    manager = ManagedModelServer(args.server, Path(args.llama_server), Path(args.models_dir), args.context)
     saved = load_sessions()
     session = next((item for item in saved if item.get("workspace") == str(root)), None) or make_session(root)
+    active_mode = str(session.get("model_mode", args.model))
+    if active_mode not in MODEL_PRESETS:
+        active_mode = args.model
     messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend({"role": item["role"], "content": item["content"]}
                     for item in session.get("messages", [])
                     if isinstance(item, dict) and item.get("role") in {"user", "assistant"} and isinstance(item.get("content"), str))
-    print_header(root, session, max_tokens, temperature)
+    try:
+        active_label = manager.start(active_mode)
+    except Exception as exc:
+        print(color(f"\n  No se pudo iniciar Nova: {exc}", "31"))
+        return 1
+    atexit.register(manager.stop)
+    session["model_mode"] = active_mode
+    print(color(f"  Modelo cargado: {active_label}", "90"))
+    print_header(root, session, max_tokens, temperature, active_mode)
     if session.get("messages"):
         print(color(f"  Conversación recuperada · {len(session['messages'])} mensajes", "90"))
     while True:
@@ -472,9 +647,39 @@ def main() -> int:
             print("  /sessions       Ver sesiones de todas las carpetas")
             print("  /new            Crear una conversación nueva")
             print("  /switch ID      Abrir una sesión guardada")
+            print("  /model          Listar modelos disponibles")
+            print("  /model fast     Qwen3-0.6B (rápido)")
+            print("  /model max      Qwen3-1.7B (general)")
+            print("  /model coder    Qwen2.5-Coder-1.5B (programación)")
             print("  /workspace      Mostrar la carpeta de trabajo actual")
             print("  /help           Mostrar esta ayuda")
             print("  /salir          Guardar y salir")
+            continue
+        if lower == "/model":
+            print_model_menu(active_mode)
+            continue
+        if lower.startswith("/model "):
+            wanted_mode = command.split(maxsplit=1)[1].strip().casefold()
+            if wanted_mode not in MODEL_PRESETS:
+                print("  Modelo no válido. Usa /model para ver las opciones.")
+                continue
+            if wanted_mode == active_mode:
+                print(f"  Ya está activo: {MODEL_PRESETS[active_mode]['label']}")
+                continue
+            print(color(f"  Cambiando a {MODEL_PRESETS[wanted_mode]['label']}…", "90"))
+            try:
+                label = manager.switch(wanted_mode)
+                active_mode = wanted_mode
+                session["model_mode"] = active_mode
+                session["updated_at"] = now_iso()
+                save_session(session)
+                print(color(f"  Modelo activo: {label}", "32"))
+            except Exception as exc:
+                print(color(f"  No se pudo cambiar el modelo: {exc}", "31"))
+                if manager.active_mode:
+                    active_mode = manager.active_mode
+                    session["model_mode"] = active_mode
+                    print(f"  Se restauró: {MODEL_PRESETS[active_mode]['label']}")
             continue
         if lower == "/sessions":
             print_sessions(str(session["id"]))
@@ -485,6 +690,7 @@ def main() -> int:
         if lower == "/new":
             save_session(session)
             session = make_session(root)
+            session["model_mode"] = active_mode
             messages = [{"role": "system", "content": SYSTEM_PROMPT}]
             print(f"  Nueva sesión: {session['id']}")
             continue
@@ -496,6 +702,14 @@ def main() -> int:
                 continue
             save_session(session)
             session = match
+            requested_mode = str(session.get("model_mode", active_mode))
+            if requested_mode in MODEL_PRESETS and requested_mode != active_mode:
+                try:
+                    manager.switch(requested_mode)
+                    active_mode = requested_mode
+                    print(f"  Modelo restaurado: {MODEL_PRESETS[active_mode]['label']}")
+                except Exception as exc:
+                    print(color(f"  No se pudo restaurar el modelo de la sesión: {exc}", "31"))
             root = Path(str(session.get("workspace", root))).resolve()
             messages = [{"role": "system", "content": SYSTEM_PROMPT}]
             messages.extend({"role": item["role"], "content": item["content"]}
@@ -520,7 +734,7 @@ def main() -> int:
                 messages.append({"role": "user", "content": "Resultado de herramienta list_files:\n" + result + "\nResume el listado de forma clara y no repitas la herramienta."})
                 print(color(f"  Sistema · listado obtenido ({len(result.splitlines())} entradas)", "90"))
             for iteration in range(5):
-                answer, metrics = call_model(args.server, args.model, select_context_messages(messages), args.timeout, response_token_budget(prompt, max_tokens), temperature)
+                answer, metrics = call_model(args.server, active_mode, select_context_messages(messages), args.timeout, response_token_budget(prompt, max_tokens), temperature)
                 unit = "tokens/s" if metrics["measured_tokens"] else "palabras/s aprox."
                 token_label = str(metrics["completion_tokens"]) if metrics["measured_tokens"] else f"~{metrics['completion_tokens']}"
                 prompt_label = f" · contexto: {metrics['prompt_tokens']} tokens" if metrics["prompt_tokens"] is not None else ""
