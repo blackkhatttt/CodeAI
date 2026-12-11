@@ -48,7 +48,7 @@ class AgentSafetyTests(unittest.TestCase):
         self.assertIsNone(agent.parse_tool('{"tool":"list_files"}'))
 
     def test_parses_fenced_tool_json(self):
-        parsed = agent.parse_tool('```json\\n{"tool":"list_files","args":{"path":"."}}\\n```')
+        parsed = agent.parse_tool('```json\n{"tool":"list_files","args":{"path":"."}}\n```')
         self.assertEqual(parsed["tool"], "list_files")
 
 if __name__ == "__main__":
