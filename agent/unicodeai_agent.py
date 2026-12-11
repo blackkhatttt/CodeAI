@@ -181,6 +181,44 @@ def run_check(root: Path, check: str) -> str:
     output = (result.stdout + result.stderr).strip()
     return f"Exit code: {result.returncode}\n{output[:12000] or '(sin salida)'}"
 
+def diagnose_common_errors(prompt: str) -> str | None:
+    """Give deterministic, evidence-based help for common pasted Python/Termux errors."""
+    text = prompt.casefold()
+    has_indent_error = "indentationerror" in text or "unexpected indent" in text
+    has_tkinter_install = ("pip install tkinter" in text or "pip install tk" in text
+                           or "no matching distribution found" in text and "tkinter" in text)
+    if not has_indent_error and not has_tkinter_install:
+        return None
+
+    parts = []
+    if has_indent_error:
+        parts.append(
+            "El error principal es `IndentationError: unexpected indent`. "
+            "Python encontró espacios o una tabulación donde no esperaba sangría. "
+            "No es un problema de permisos, así que `chmod` no lo arregla. "
+            "Si copiaste el código desde un bloque Markdown, elimina las líneas "
+            "```python y ```; el archivo debe empezar directamente con código, "
+            "por ejemplo `import ...`. Revisa también que la primera línea no tenga "
+            "espacios ni tabulaciones delante. Puedes mostrar los caracteres invisibles "
+            "con `sed -n '1,8l' chess.py`."
+        )
+    if has_tkinter_install:
+        parts.append(
+            "`tkinter` no se instala con `pip install tkinter`; el paquete `tk` "
+            "de PyPI tampoco instala la integración gráfica de Tk para Python. "
+            "En Termux, Tkinter no suele estar disponible como en Python de escritorio "
+            "y requiere soporte gráfico adicional. Para una interfaz Android, considera "
+            "Kivy, Pygame con soporte disponible en tu entorno, o una interfaz web. "
+            "No instales paquetes aleatorios de PyPI para intentar corregirlo."
+        )
+    parts.append(
+        "Primero corrige el error de sangría y vuelve a ejecutar `python chess.py`. "
+        "Si continúa, comparte las primeras 10 líneas del archivo usando "
+        "`nl -ba chess.py | head -n 10`."
+    )
+    return "\\n\\n".join(parts)
+
+
 def format_elapsed(seconds: float) -> str:
     total = max(0, int(seconds))
     minutes, secs = divmod(total, 60)
@@ -577,7 +615,10 @@ def print_header(root: Path, session: dict[str, Any], max_tokens: int, temperatu
     print("\n" + color("╭──────────────────────────────────────────────────────╮", "36"))
     print(color("│", "36") + color("  UNICODEAI  /  NOVA", "1;36") + " " * 34 + color("│", "36"))
     print(color("├──────────────────────────────────────────────────────┤", "36"))
-    print(color("│", "36") + f"  Proyecto : {str(root)[-42:]}".ljust(55) + color("│", "36"))
+    workspace_label = str(root)
+    if len(workspace_label) > 42:
+        workspace_label = "…" + workspace_label[-41:]
+    print(color("│", "36") + f"  Proyecto : {workspace_label}".ljust(55) + color("│", "36"))
     print(color("│", "36") + f"  Sesión   : {session['id']} · {active_mode} · {max_tokens} tokens".ljust(55) + color("│", "36"))
     print(color("╰──────────────────────────────────────────────────────╯", "36"))
     print(color("  /help  /sessions  /new  /switch ID  /model  /workspace  /salir", "90"))
@@ -724,6 +765,16 @@ def main() -> int:
             session["title"] = prompt[:64]
         session["updated_at"] = now_iso()
         try:
+            deterministic_help = diagnose_common_errors(prompt)
+            if deterministic_help:
+                print("\\n" + color("  Nova", "1;36"))
+                print("  " + deterministic_help.replace("\\n", "\\n  "))
+                messages.append({"role": "assistant", "content": deterministic_help})
+                session["messages"].append({"role": "assistant", "content": deterministic_help})
+                session["updated_at"] = now_iso()
+                save_session(session)
+                continue
+
             tool_cache: dict[str, str] = {}
             seen_tool_calls: set[str] = set()
             finished = False
