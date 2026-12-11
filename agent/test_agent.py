@@ -56,6 +56,24 @@ class AgentSafetyTests(unittest.TestCase):
             self.assertFalse(first_hit)
             self.assertTrue(second_hit)
 
+    def test_casual_joke_does_not_authorize_tools(self):
+        self.assertFalse(agent.tool_allowed_for_request("Cuéntame un chiste", "list_files"))
+        self.assertFalse(agent.tool_allowed_for_request("Tell me a joke", "list_files"))
+
+    def test_general_programming_question_does_not_authorize_tools(self):
+        self.assertFalse(agent.tool_allowed_for_request("Explícame qué es una clase en Python", "list_files"))
+        self.assertFalse(agent.tool_allowed_for_request("Write a Python function in the chat", "write_file"))
+
+    def test_explicit_workspace_requests_authorize_matching_tools(self):
+        self.assertTrue(agent.tool_allowed_for_request("Lista los archivos del proyecto", "list_files"))
+        self.assertTrue(agent.tool_allowed_for_request("Lee el archivo src/main.py", "read_file"))
+        self.assertTrue(agent.tool_allowed_for_request("Busca la función login en el código", "search_text"))
+        self.assertTrue(agent.tool_allowed_for_request("Modifica el archivo src/main.py", "write_file"))
+        self.assertTrue(agent.tool_allowed_for_request("Ejecuta las pruebas pytest", "run_check"))
+
+    def test_workspace_request_does_not_authorize_unrelated_tool(self):
+        self.assertFalse(agent.tool_allowed_for_request("Lista los archivos del proyecto", "write_file"))
+
     def test_parses_tool_json(self):
         parsed = agent.parse_tool('{"tool":"list_files","args":{"path":"."}}')
         self.assertEqual(parsed["tool"], "list_files")
