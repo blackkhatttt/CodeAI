@@ -733,97 +733,104 @@ def _terminal_wrap(value: str, width: int) -> list[str]:
 def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[str, str]],
                      max_tokens: int, temperature: float, active_mode: str,
                      context_size: int, manager: ManagedModelServer, draft: str = "") -> None:
-    """Draw a responsive OpenCode-inspired terminal dashboard without extra dependencies."""
+    """Responsive three-panel UniCodeAI dashboard for Termux."""
     if not sys.stdout.isatty() or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
         return
 
     size = shutil.get_terminal_size((80, 24))
     width, height = max(50, size.columns), max(16, size.lines)
-    sidebar = 29 if width >= 96 else 0
-    chat_width = width - sidebar - (1 if sidebar else 0)
-    inner_chat = max(24, chat_width - 4)
-    inner_side = max(18, sidebar - 4)
-    lines = []
+    full_layout = width >= 126
+    right_layout = width >= 96
+    left_w, right_w = (22 if full_layout else 0), (27 if right_layout else 0)
+    center_w = max(40, width - left_w - right_w - (1 if left_w else 0) - (1 if right_w else 0))
 
-    def fit(text: str, limit: int) -> str:
-        text = str(text)
-        return text if len(text) <= limit else text[:max(0, limit - 1)] + "…"
+    def fit(value: Any, limit: int) -> str:
+        value = str(value).replace("\n", " ")
+        return value if len(value) <= limit else value[:max(0, limit - 1)] + "…"
 
     def border(left: str, fill: str, right: str, total: int) -> str:
         return left + fill * max(0, total - 2) + right
 
-    title = " UniCodeAI · Nova "
-    lines.append(border("┌", "─", "┐", chat_width))
-    lines.append("│" + fit(title, chat_width - 2).ljust(chat_width - 2) + "│")
-    recent = load_sessions()[:4]
-    tabs = "  ".join(("● " if item.get("id") == session.get("id") else "○ ") +
-                     fit(item.get("title", "Chat"), 14) for item in recent)
-    lines.append("│" + fit(tabs or "  Nueva conversación", chat_width - 2).ljust(chat_width - 2) + "│")
-    lines.append(border("├", "─", "┤", chat_width))
+    def row(value: Any, total: int) -> str:
+        return "│" + fit(value, total - 2).ljust(total - 2) + "│"
 
-    history = [item for item in messages if item.get("role") in {"user", "assistant"}]
-    available = max(4, height - 13)
-    rendered = []
-    # Keep complete message text; only the viewport clips older lines.
+    recent = load_sessions()[:6]
+    history = [m for m in messages if m.get("role") in {"user", "assistant"}]
+    chars = sum(len(str(m.get("content", ""))) for m in messages)
+    used = min(context_size, max(0, chars // 4))
+    pct = min(100, round(used * 100 / max(1, context_size)))
+    project = root.name or str(root)
+
+    lines = ["╭" + "─" * (width - 2) + "╮",
+             "│" + fit("  UniCodeAI  /  NOVA AGENT", width - 4).ljust(width - 2) + "│",
+             "├" + "─" * (width - 2) + "┤"]
+
+    body_height = max(6, height - 9)
+    left: list[str] = []
+    if full_layout:
+        left = [border("┌", "─", "┐", left_w), row("  ◈ SESIONES", left_w),
+                row("  + Nueva sesión", left_w), row("", left_w)]
+        for item in recent:
+            marker = "›" if item.get("id") == session.get("id") else " "
+            left.append(row(f" {marker} {fit(item.get('title', 'Chat'), left_w - 7)}", left_w))
+        left += [row("", left_w), border("├", "─", "┤", left_w), row("  ◈ MODELOS", left_w)]
+        for mode, short in (("fast", "Rápido"), ("max", "Máximo"), ("coder", "Coder")):
+            left.append(row(f"  {'●' if mode == active_mode else '○'} Nova ({short})", left_w))
+        left += [row("", left_w), border("├", "─", "┤", left_w), row("  ◈ HERRAMIENTAS", left_w)]
+        left += [row("  · " + item, left_w) for item in ("Explorador", "Buscar", "Terminal", "Git", "Configuración")]
+        left.append(border("└", "─", "┘", left_w))
+
+    center = [border("┌", "─", "┐", center_w), row("  ◉ Nova   ● En línea", center_w),
+              row("  Asistente de programación · " + MODEL_PRESETS[active_mode]["label"], center_w),
+              border("├", "─", "┤", center_w)]
+    available = max(3, body_height - 8)
+    rendered: list[str] = []
     for item in history:
-        role = "TÚ" if item.get("role") == "user" else "NOVA"
-        rendered.append(f"  {role}")
-        body = str(item.get("content", ""))
-        body_lines = _terminal_wrap(body, inner_chat - 4)
-        rendered.extend("  " + line for line in body_lines)
+        rendered.append("  " + ("TÚ" if item.get("role") == "user" else "NOVA"))
+        rendered.extend("  " + part for part in _terminal_wrap(str(item.get("content", "")), max(12, center_w - 8)))
         rendered.append("")
-    for event in session.get("activity", [])[-5:]:
-        rendered.append("  SISTEMA · " + str(event))
-    rendered = rendered[-available:]
-    for line_text in rendered:
-        lines.append("│" + fit(line_text, chat_width - 2).ljust(chat_width - 2) + "│")
-    while len(lines) < height - 8:
-        lines.append("│" + " " * (chat_width - 2) + "│")
-    lines.append(border("├", "─", "┤", chat_width))
-    composer = "  › " + (draft if draft else "Escribe un mensaje…")
-    lines.append("│" + fit(composer, chat_width - 2).ljust(chat_width - 2) + "│")
-    lines.append(border("└", "─", "┘", chat_width))
+    rendered.extend("  · " + str(event) for event in session.get("activity", [])[-4:])
+    center.extend(row(item, center_w) for item in rendered[-available:])
+    while len(center) < body_height - 4:
+        center.append(row("", center_w))
+    center = center[:body_height - 4]
+    center += [border("├", "─", "┤", center_w),
+               row("  › " + (draft or "Escribe tu mensaje…"), center_w),
+               border("└", "─", "┘", center_w)]
 
-    if sidebar:
-        side = []
-        side.append("┌" + "─" * (sidebar - 2) + "┐")
-        side.append("│" + fit("  NOVA · CONTEXTO", sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + " " * (sidebar - 2) + "│")
-        chars = sum(len(str(m.get("content", ""))) for m in messages)
-        used = min(context_size, max(0, chars // 4))
-        pct = min(100, round(used * 100 / max(1, context_size)))
-        side.append("│" + fit(f"  {used:,} / {context_size:,} tokens", sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + fit(f"  {pct}% utilizado", sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + " " * (sidebar - 2) + "│")
-        side.append("│" + fit("  MODELO ACTIVO", sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + fit("  " + MODEL_PRESETS[active_mode]["label"], sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + " " * (sidebar - 2) + "│")
-        side.append("│" + fit("  SESIÓN", sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + fit("  " + str(session.get("id", "")), sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + fit("  " + str(session.get("title", "")), sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + " " * (sidebar - 2) + "│")
-        side.append("│" + fit("  WORKSPACE", sidebar - 2).ljust(sidebar - 2) + "│")
-        workspace = str(root)
-        for part in _terminal_wrap(workspace, sidebar - 6)[:3]:
-            side.append("│" + fit("  " + part, sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + " " * (sidebar - 2) + "│")
-        side.append("│" + fit(f"  Salida: {max_tokens} tokens", sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("│" + fit(f"  Temp.: {temperature:g}", sidebar - 2).ljust(sidebar - 2) + "│")
-        side.append("└" + "─" * (sidebar - 2) + "┘")
-        while len(side) < len(lines):
-            side.insert(-1, "│" + " " * (sidebar - 2) + "│")
-        side = side[:len(lines)]
-        lines = [left + " " + right for left, right in zip(lines, side)]
+    right: list[str] = []
+    if right_layout:
+        right = [border("┌", "─", "┐", right_w), row("  ◈ PROYECTO", right_w),
+                 row("  " + project, right_w), row("  " + str(root.parent), right_w),
+                 row("", right_w), row("  ◈ CONTEXTO NOVA", right_w),
+                 row(f"  {used:,} / {context_size:,} tokens", right_w),
+                 row(f"  Uso estimado: {pct}%", right_w),
+                 row(f"  Salida: {max_tokens}", right_w), row(f"  Temp.: {temperature:g}", right_w),
+                 row("", right_w), row("  ◈ ACTIVIDAD", right_w)]
+        right.extend(row("  · " + event, right_w) for event in session.get("activity", [])[-5:])
+        right.append(border("└", "─", "┘", right_w))
 
-    footer = "  /help  /sessions  /new  /model  /workspace  /salir"
-    lines.append(fit(footer, width))
-    composer_row = len(lines) - 2
-    sys.stdout.write("\033[2J\033[H" + "\n".join(lines) + "\n")
+    panels = ([left, center, right] if full_layout else
+              [center, right] if right_layout else [center])
+    panel_widths = ([left_w, center_w, right_w] if full_layout else
+                    [center_w, right_w] if right_layout else [center_w])
+    max_rows = max(map(len, panels))
+    for panel, panel_width in zip(panels, panel_widths):
+        while len(panel) < max_rows:
+            panel.insert(-1, row("", panel_width))
+    for index in range(max_rows):
+        lines.append(" ".join(panel[index] for panel in panels))
+
+    lines.append("─" * width)
+    lines.append(fit("  Enter: enviar   Tab: menú   /sessions   /model   /workspace   /salir", width).ljust(width))
+    lines = lines[:height]
+    while len(lines) < height:
+        lines.append(" " * width)
+
+    sys.stdout.write("\033[H\033[2J" + "\n".join(lines))
     if sys.stdin.isatty() and sys.stdout.isatty():
-        cursor_col = min(chat_width - 1, 5 + len(draft))
-        sys.stdout.write(f"\033[{composer_row};{cursor_col}H")
+        sys.stdout.write(f"\033[{max(1, height - 2)};6H")
     sys.stdout.flush()
-
 
 def read_inline_prompt(root, session, messages, max_tokens, temperature, active_mode, context_size, manager) -> str:
     """Read keystrokes inside the dashboard composer (Termux/Linux TTY)."""
