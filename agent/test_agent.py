@@ -34,6 +34,11 @@ class AgentSafetyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             agent.safe_path(self.root, ".git/config")
 
+    def test_formats_elapsed_time(self):
+        self.assertEqual(agent.format_elapsed(0), "00:00")
+        self.assertEqual(agent.format_elapsed(65), "01:05")
+        self.assertEqual(agent.format_elapsed(3661), "01:01:01")
+
     def test_parses_tool_json(self):
         parsed = agent.parse_tool('{"tool":"list_files","args":{"path":"."}}')
         self.assertEqual(parsed["tool"], "list_files")
