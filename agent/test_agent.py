@@ -73,6 +73,28 @@ class AgentSafetyTests(unittest.TestCase):
     def test_response_budget_allows_more_for_coding(self):
         self.assertEqual(agent.response_token_budget("Corrige este código", 768), 768)
 
+    def test_model_presets_match_downloaded_gguf_names(self):
+        self.assertEqual(agent.MODEL_PRESETS["fast"]["file"], "Qwen3-0.6B-Q4_K_M.gguf")
+        self.assertEqual(agent.MODEL_PRESETS["max"]["file"], "Qwen3-1.7B-Q4_K_M.gguf")
+        self.assertEqual(agent.MODEL_PRESETS["coder"]["file"], "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf")
+
+    def test_model_switch_changes_only_to_known_modes(self):
+        manager = agent.ManagedModelServer("http://127.0.0.1:8080", Path("/bin/true"), self.root)
+        manager.active_mode = "fast"
+        with (
+            patch.object(manager, "_health", return_value=False),
+            patch.object(manager, "_stop_process") as stop,
+            patch.object(manager, "_start_process", side_effect=lambda mode: setattr(manager, "active_mode", mode)),
+        ):
+            label = manager.switch("coder")
+        self.assertEqual(manager.active_mode, "coder")
+        self.assertIn("Qwen2.5-Coder", label)
+        stop.assert_called_once()
+    def test_model_switch_rejects_unknown_mode(self):
+        manager = agent.ManagedModelServer("http://127.0.0.1:8080", Path("/bin/true"), self.root)
+        with self.assertRaises(ValueError):
+            manager.switch("unknown")
+
     def test_formats_elapsed_time(self):
         self.assertEqual(agent.format_elapsed(0), "00:00")
         self.assertEqual(agent.format_elapsed(65), "01:05")
