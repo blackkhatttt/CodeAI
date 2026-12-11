@@ -570,7 +570,7 @@ def load_project_guidance(root: Path) -> str:
         return f"No se pudo leer UNICODEAI.md: {type(exc).__name__}: {exc}"
     if not content:
         return ""
-    return "INSTRUCCIONES DEL PROYECTO (UNICODEAI.md)\\n" + content
+    return "INSTRUCCIONES DEL PROYECTO (UNICODEAI.md)\n" + content
 
 
 def workspace_facts(root: Path) -> str:
@@ -614,7 +614,7 @@ def workspace_facts(root: Path) -> str:
     lines = ["RESUMEN INICIAL DEL WORKSPACE", f"Ruta: {root}",
              "Tecnologías detectadas: " + (", ".join(detected) if detected else "sin identificar"),
              "Elementos de primer nivel:", *(entries or ["(carpeta vacía)"])]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def ask_int_setting(label: str, default: int, minimum: int, maximum: int) -> int:
