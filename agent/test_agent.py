@@ -73,6 +73,21 @@ class AgentSafetyTests(unittest.TestCase):
     def test_response_budget_allows_more_for_coding(self):
         self.assertEqual(agent.response_token_budget("Corrige este código", 768), 768)
 
+    def test_diagnoses_indentation_error_as_formatting_not_permissions(self):
+        answer = agent.diagnose_common_errors(
+            "IndentationError: unexpected indent\nchmod +r chess.py"
+        )
+        self.assertIn("No es un problema de permisos", answer)
+        self.assertIn("Markdown", answer)
+        self.assertIsNone(agent.diagnose_common_errors("Cuéntame un chiste"))
+
+    def test_explains_tkinter_is_not_installed_with_pip(self):
+        answer = agent.diagnose_common_errors(
+            "pip install tkinter\nNo matching distribution found"
+        )
+        self.assertIn("no se instala con", answer)
+        self.assertIn("Termux", answer)
+
     def test_model_presets_match_downloaded_gguf_names(self):
         self.assertEqual(agent.MODEL_PRESETS["fast"]["file"], "Qwen3-0.6B-Q4_K_M.gguf")
         self.assertEqual(agent.MODEL_PRESETS["max"]["file"], "Qwen3-1.7B-Q4_K_M.gguf")
