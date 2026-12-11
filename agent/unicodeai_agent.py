@@ -224,7 +224,7 @@ MODEL_PRESETS = {
     },
     "coder": {
         "label": "Qwen2.5-Coder-1.5B-Instruct · programación",
-        "file": "Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+        "file": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf",
     },
 }
 
