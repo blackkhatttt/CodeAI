@@ -1,0 +1,74 @@
+# UniCodeAI Agent para Termux
+
+Agente local de programación para Android/Termux, usando Nova sobre un servidor
+local de `llama.cpp` y un modelo GGUF compatible con Qwen3.
+
+## Estado
+
+- [x] CLI conversacional conectada a `llama-server` por localhost.
+- [x] Herramientas de listar, leer y buscar dentro del workspace.
+- [x] Escritura con vista previa y confirmación explícita.
+- [x] Comprobaciones predefinidas con confirmación.
+- [x] Restricción de rutas al workspace y bloqueo de carpetas/archivos sensibles.
+- [ ] Integración nativa GGUF en la app Android. La app actual todavía usa ONNX;
+      esta migración no está terminada y no se debe importar un GGUF como si fuera ONNX.
+- [ ] Empaquetado de llama.cpp para Android y selector/descargador GGUF en la app.
+
+## Preparar Termux
+
+Instala herramientas de compilación:
+
+```sh
+pkg update
+pkg install git cmake clang make python
+```
+
+Compila llama.cpp para tu dispositivo:
+
+```sh
+git clone https://github.com/ggml-org/llama.cpp
+cd llama.cpp
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release -j2
+```
+
+Coloca un archivo GGUF compatible en una carpeta accesible. Después inicia el
+servidor local (ajusta la ruta al archivo):
+
+```sh
+./build/bin/llama-server -m ~/models/Qwen3-0.6B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -c 4096
+```
+
+En otra sesión de Termux, instala UniCodeAI Agent:
+
+```sh
+git clone https://github.com/blackkhatttt/UniCodeAI.git
+cd UniCodeAI
+python agent/unicodeai_agent.py --workspace ~/mi-proyecto
+```
+
+Si el repositorio ya está clonado, ejecuta el script desde su carpeta. El servidor
+debe permanecer abierto en la primera sesión.
+
+## Herramientas y seguridad
+
+Nova puede solicitar listar, leer y buscar archivos dentro de la carpeta indicada.
+Para escribir un archivo, el agente muestra una diferencia y exige escribir
+`APLICAR`. Para ejecutar una comprobación, exige escribir `EJECUTAR`.
+
+La primera versión solo permite estas comprobaciones:
+- `compileall`
+- `pytest`
+- `unittest`
+- `git_status`
+- `diff_check`
+
+No existe ejecución de shell arbitraria. Las rutas fuera del workspace, enlaces que
+escapen de él, `.git`, archivos `.env` y carpetas privadas están bloqueados.
+
+## Limitaciones
+
+El modelo 0.6B puede producir llamadas a herramientas mal formadas o no entender
+tareas complejas. Si no genera JSON válido, Nova responderá sin ejecutar la acción.
+Este agente no instala dependencias ni ejecuta comandos arbitrarios. La app Android
+seguirá usando el motor anterior hasta completar la integración nativa de llama.cpp.
