@@ -9,6 +9,8 @@ local de `llama.cpp` y un modelo GGUF compatible con Qwen3.
 - [x] Herramientas de listar, leer y buscar dentro del workspace.
 - [x] Escritura con vista previa y confirmación explícita.
 - [x] Comprobaciones predefinidas con confirmación.
+- [x] Indicador de actividad y cronómetro de generación y herramientas.
+- [x] Instrucciones lingüísticas bilingües mejoradas para español e inglés.
 - [x] Restricción de rutas al workspace y bloqueo de carpetas/archivos sensibles.
 - [ ] Integración nativa GGUF en la app Android. La app actual todavía usa ONNX;
       esta migración no está terminada y no se debe importar un GGUF como si fuera ONNX.
@@ -62,6 +64,8 @@ La primera versión solo permite estas comprobaciones:
 - `unittest`
 - `git_status`
 - `diff_check`
+
+Durante cada solicitud, la terminal muestra cuándo Nova está pensando, el tiempo transcurrido hasta recibir la respuesta, la herramienta solicitada, su objetivo y cuánto tarda en terminar. El cronómetro mide el tiempo real de espera; no revela razonamiento interno ni muestra tokens parciales.
 
 No existe ejecución de shell arbitraria. Las rutas fuera del workspace, enlaces que
 escapen de él, `.git`, archivos `.env` y carpetas privadas están bloqueados.
