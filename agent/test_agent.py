@@ -41,5 +41,15 @@ class AgentSafetyTests(unittest.TestCase):
     def test_ignores_plain_text(self):
         self.assertIsNone(agent.parse_tool("Hola, soy Nova."))
 
+    def test_ignores_unknown_tool(self):
+        self.assertIsNone(agent.parse_tool('{"tool":"shell","args":{"command":"pwd"}}'))
+
+    def test_ignores_json_without_args(self):
+        self.assertIsNone(agent.parse_tool('{"tool":"list_files"}'))
+
+    def test_parses_fenced_tool_json(self):
+        parsed = agent.parse_tool('```json\\n{"tool":"list_files","args":{"path":"."}}\\n```')
+        self.assertEqual(parsed["tool"], "list_files")
+
 if __name__ == "__main__":
     unittest.main()
