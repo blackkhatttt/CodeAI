@@ -814,6 +814,10 @@ def draw_terminal_ui(root: Path, session: dict[str, Any], messages: list[dict[st
               [center, right] if right_layout else [center])
     panel_widths = ([left_w, center_w, right_w] if full_layout else
                     [center_w, right_w] if right_layout else [center_w])
+    # Keep side panels inside the available terminal height; retain their bottom border.
+    for panel, panel_width in zip(panels, panel_widths):
+        if len(panel) > body_height:
+            panel[:] = panel[:body_height - 1] + [border("└", "─", "┘", panel_width)]
     max_rows = max(map(len, panels))
     for panel, panel_width in zip(panels, panel_widths):
         while len(panel) < max_rows:
@@ -844,17 +848,21 @@ def read_inline_prompt(root, session, messages, max_tokens, temperature, active_
         draw_terminal_ui(root, session, messages, max_tokens, temperature, active_mode, context_size, manager, draft)
         size = shutil.get_terminal_size((80, 24))
         width = max(50, size.columns)
-        sidebar = 29 if width >= 96 else 0
-        chat_width = width - sidebar - (1 if sidebar else 0)
-        composer_row = max(1, size.lines - 6)
+        full_layout = width >= 126
+        right_layout = width >= 96
+        left_w = 22 if full_layout else 0
+        right_w = 27 if right_layout else 0
+        chat_width = max(40, width - left_w - right_w - (1 if left_w else 0) - (1 if right_w else 0))
+        composer_row = max(1, size.lines - 2)
+        composer_col = left_w + 2 if full_layout else 1
 
         def update_composer(value: str) -> None:
             available = max(1, chat_width - 7)
             shown = value[-available:] if value else "Escribe un mensaje…"
             row_text = ("│  › " + shown)[:chat_width - 1].ljust(chat_width - 1) + "│"
-            sys.stdout.write(f"\033[{composer_row};1H{row_text}")
+            sys.stdout.write(f"\033[{composer_row};{composer_col}H{row_text}")
             cursor_col = min(chat_width - 1, 6 + len(shown))
-            sys.stdout.write(f"\033[{composer_row};{cursor_col}H")
+            sys.stdout.write(f"\033[{composer_row};{composer_col + cursor_col - 1}H")
             sys.stdout.flush()
 
         while True:
