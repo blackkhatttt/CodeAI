@@ -247,13 +247,13 @@ def format_elapsed(seconds: float) -> str:
 
 
 def select_context_messages(messages, max_chars=10000, max_messages=12):
-    """Keep the system prompt and newest turns to reduce prompt evaluation."""
+    """Keep every system instruction and the newest conversation turns."""
     if not messages:
         return []
-    system = messages[0] if messages[0].get("role") == "system" else None
-    conversation = messages[1:] if system else messages[:]
+    system_messages = [item for item in messages if item.get("role") == "system"]
+    conversation = [item for item in messages if item.get("role") != "system"]
     selected = []
-    used = len(system.get("content", "")) if system else 0
+    used = sum(len(item.get("content", "")) for item in system_messages)
     for item in reversed(conversation[-max_messages:]):
         size = len(item.get("content", ""))
         if selected and used + size > max_chars:
@@ -261,7 +261,7 @@ def select_context_messages(messages, max_chars=10000, max_messages=12):
         selected.append(item)
         used += size
     selected.reverse()
-    return ([system] if system else []) + selected
+    return system_messages + selected
 
 
 def response_token_budget(prompt, configured_limit):
