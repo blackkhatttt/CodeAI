@@ -40,6 +40,8 @@ exec python "\$AGENT_FILE" "\$@"
 EOF
 
 chmod 755 "$LAUNCHER"
-printf 'Comando instalado: UniCodeAI\n'
+# Provide both spellings; Termux commands are case-sensitive.
+ln -sf "$LAUNCHER" "$PREFIX/bin/unicodeai"
+printf 'Comandos instalados: UniCodeAI y unicodeai\n'
 printf 'Proyecto: %s\n' "$REPO_DIR"
-printf 'Ahora puedes ejecutar UniCodeAI desde cualquier carpeta.\n'
+printf 'Ahora puedes ejecutar cualquiera de los dos comandos desde cualquier carpeta.\n'
