@@ -39,6 +39,23 @@ class AgentSafetyTests(unittest.TestCase):
         self.assertEqual(agent.format_elapsed(65), "01:05")
         self.assertEqual(agent.format_elapsed(3661), "01:01:01")
 
+    def test_tool_signature_is_stable(self):
+        first = {"tool": "list_files", "args": {"path": "."}}
+        second = {"args": {"path": "."}, "tool": "list_files"}
+        self.assertEqual(agent.tool_signature(first), agent.tool_signature(second))
+
+    def test_list_files_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / "one.txt").write_text("one", encoding="utf-8")
+            call = {"tool": "list_files", "args": {"path": "."}}
+            cache = {}
+            first, first_hit = agent.execute_tool_cached(root, call, cache)
+            second, second_hit = agent.execute_tool_cached(root, call, cache)
+            self.assertEqual(first, second)
+            self.assertFalse(first_hit)
+            self.assertTrue(second_hit)
+
     def test_parses_tool_json(self):
         parsed = agent.parse_tool('{"tool":"list_files","args":{"path":"."}}')
         self.assertEqual(parsed["tool"], "list_files")
