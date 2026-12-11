@@ -148,9 +148,9 @@ def write_file(root: Path, raw: str, content: str) -> str:
     path = safe_path(root, raw)
     if len(content.encode("utf-8")) > MAX_WRITE_BYTES:
         raise ValueError(f"Contenido demasiado grande (límite {MAX_WRITE_BYTES} bytes).")
-    if not path.parent.exists():
-        raise ValueError("La carpeta destino no existe; no se crearán carpetas automáticamente.")
-    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    old = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if path.exists() and not path.is_file():
+        raise ValueError("La ruta de destino existe y no es un archivo.")
     diff = list(difflib.unified_diff(
         old.splitlines(True), content.splitlines(True),
         fromfile=f"a/{path.relative_to(root)}", tofile=f"b/{path.relative_to(root)}"
@@ -163,8 +163,23 @@ def write_file(root: Path, raw: str, content: str) -> str:
     answer = input(f"\n¿Aplicar cambios en {path.relative_to(root)}? Escribe APLICAR: ").strip()
     if answer != "APLICAR":
         return "Cambio cancelado por el usuario."
+    path.parent.mkdir(parents=True, exist_ok=True)
+    backup = None
+    if path.is_file():
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup = path.with_name(path.name + f".unicodeai-{stamp}.bak")
+        counter = 1
+        while backup.exists():
+            backup = path.with_name(path.name + f".unicodeai-{stamp}-{counter}.bak")
+            counter += 1
+        shutil.copy2(path, backup)
     path.write_text(content, encoding="utf-8")
-    return f"Archivo actualizado: {path.relative_to(root)}"
+    result = f"Archivo actualizado: {path.relative_to(root)}"
+    if backup:
+        result += f"\nCopia de seguridad: {backup.relative_to(root)}"
+    else:
+        result += "\nArchivo nuevo creado."
+    return result
 
 def run_check(root: Path, check: str) -> str:
     import subprocess
