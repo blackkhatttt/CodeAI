@@ -186,7 +186,7 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
     def show_elapsed() -> None:
         while not stop_status.wait(1.0):
             elapsed = format_elapsed(time.perf_counter() - started)
-            print(f"\\r[Nova · generando · {elapsed}] ", end="", flush=True)
+            print(f"\r[Nova · generando · {elapsed}] ", end="", flush=True)
 
     status_thread = threading.Thread(target=show_elapsed, daemon=True)
     print("[Nova · generando · 00:00]", end="", flush=True)
@@ -211,7 +211,7 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
         stop_status.set()
         status_thread.join(timeout=1.2)
         elapsed = format_elapsed(time.perf_counter() - started)
-        print(f"\\r[Nova · generación recibida · {elapsed}]".ljust(48), flush=True)
+        print(f"\r[Nova · generación recibida · {elapsed}]".ljust(48), flush=True)
 
 
 def tool_signature(call: dict[str, Any]) -> str:
@@ -309,23 +309,22 @@ def main() -> int:
                 print(f"[Métricas · salida: {token_label} · velocidad: {metrics['rate']:.2f} {unit}{prompt_label} · generación: {metrics['elapsed']:.2f}s]")
                 tool = parse_tool(answer)
                 if not tool:
-                    print("\\nNova> " + answer)
+                    print("\nNova> " + answer)
                     messages.append({"role": "assistant", "content": answer})
                     finished = True
                     break
 
                 signature = tool_signature(tool)
                 if signature in seen_tool_calls:
-                    print(f"\\n[Protección · llamada repetida bloqueada: {tool.get('tool')}]")
+                    print(f"\n[Protección · llamada repetida detectada: {tool.get('tool')}]")
                     messages.append({"role": "assistant", "content": json.dumps(tool, ensure_ascii=False)})
-                    messages.append({"role": "user", "content": "Esta llamada ya se ejecutó en esta solicitud. No la repitas; usa el resultado anterior y responde al usuario."})
-                    answer, metrics = call_model(args.server, args.model, messages, args.timeout, args.max_tokens, args.temperature)
-                    print(f"[Métricas · generación final: {metrics['elapsed']:.2f}s · {metrics['completion_tokens']} {'tokens' if metrics['measured_tokens'] else 'palabras aprox.'}]")
-                    if parse_tool(answer):
-                        print("Nova> Detecté un ciclo de herramientas y lo detuve para evitar repeticiones.")
-                    else:
-                        print("\\nNova> " + answer)
-                        messages.append({"role": "assistant", "content": answer})
+                    if tool.get("tool") == "list_files" and signature in tool_cache:
+                        cached_result = tool_cache[signature]
+                        print("[Actividad · list_files reutilizó el resultado guardado en caché]")
+                        messages.append({"role": "user", "content": "Resultado de herramienta (caché):\n" + cached_result})
+                        messages.append({"role": "user", "content": "Ya tienes el listado. No vuelvas a llamar list_files; continúa con la tarea y responde."})
+                        continue
+                    print("Nova> Detecté un ciclo de herramientas y lo detuve para evitar repeticiones.")
                     finished = True
                     break
 
@@ -341,7 +340,7 @@ def main() -> int:
                     detail = f"{safe_args.get('query', '')!r} en {safe_args.get('path', '.')}"
                 else:
                     detail = str(safe_args.get("path", ""))
-                print(f"\\n[Actividad · ejecutando {tool_name}: {detail}]")
+                print(f"\n[Actividad · ejecutando {tool_name}: {detail}]")
                 tool_started = time.perf_counter()
                 try:
                     result, cache_hit = execute_tool_cached(root, tool, tool_cache)
@@ -350,7 +349,7 @@ def main() -> int:
                 tool_elapsed = format_elapsed(time.perf_counter() - tool_started)
                 cache_note = " · caché" if cache_hit else ""
                 print(f"[Actividad · {tool_name} terminó · {tool_elapsed}{cache_note}]")
-                messages.append({"role": "user", "content": "Resultado de herramienta:\\n" + result})
+                messages.append({"role": "user", "content": "Resultado de herramienta:\n" + result})
             if not finished:
                 print("Nova> Alcancé el límite de 5 iteraciones de herramientas. Detuve el ciclo para evitar repeticiones; divide la tarea si hace falta.")
 
