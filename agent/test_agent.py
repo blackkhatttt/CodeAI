@@ -81,10 +81,10 @@ class AgentSafetyTests(unittest.TestCase):
     def test_model_switch_changes_only_to_known_modes(self):
         manager = agent.ManagedModelServer("http://127.0.0.1:8080", Path("/bin/true"), self.root)
         manager.active_mode = "fast"
-        with patch.object(manager, "_health", return_value=False), \\
-             patch.object(manager, "_stop_process") as stop, \\
-             patch.object(manager, "_start_process", side_effect=lambda mode: setattr(manager, "active_mode", mode)):
-            label = manager.switch("coder")
+        with patch.object(manager, "_health", return_value=False):
+            with patch.object(manager, "_stop_process") as stop:
+                with patch.object(manager, "_start_process", side_effect=lambda mode: setattr(manager, "active_mode", mode)):
+                    label = manager.switch("coder")
         self.assertEqual(manager.active_mode, "coder")
         self.assertIn("Qwen2.5-Coder", label)
         stop.assert_called_once()
