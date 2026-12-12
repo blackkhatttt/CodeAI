@@ -444,17 +444,27 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
         headers={"Content-Type": "application/json"}, method="POST")
     started = time.perf_counter()
     stop_status = threading.Event()
-    quiet_ui = sys.stdout.isatty() and os.environ.get("UNICODEAI_CLASSIC_UI") != "1"
+    dashboard_ui = sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("UNICODEAI_CLASSIC_UI") != "1"
+
+    def show_status(label: str) -> None:
+        if dashboard_ui:
+            # Update only the footer; never clear or redraw the dashboard while Nova works.
+            try:
+                terminal_height = shutil.get_terminal_size((80, 24)).lines
+                sys.stdout.write(f"\033[{max(1, terminal_height)};1H\033[2K{label[:max(20, shutil.get_terminal_size((80, 24)).columns - 1)]}")
+                sys.stdout.flush()
+            except OSError:
+                pass
+        else:
+            print(f"\r{label}", end="", flush=True)
 
     def show_elapsed() -> None:
         while not stop_status.wait(1.0):
             elapsed = format_elapsed(time.perf_counter() - started)
-            if not quiet_ui:
-                print(f"\r[Nova · generando · {elapsed}] ", end="", flush=True)
+            show_status(f"[Nova · generando · {elapsed}]")
 
     status_thread = threading.Thread(target=show_elapsed, daemon=True)
-    if not quiet_ui:
-        print("[Nova · generando · 00:00]", end="", flush=True)
+    show_status("[Nova · generando · 00:00]")
     status_thread.start()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -476,8 +486,9 @@ def call_model(server: str, model: str, messages: list[dict[str, str]], timeout:
         stop_status.set()
         status_thread.join(timeout=1.2)
         elapsed = format_elapsed(time.perf_counter() - started)
-        if not quiet_ui:
-            print(f"\r[Nova · generación recibida · {elapsed}]".ljust(48), flush=True)
+        show_status(f"[Nova · generación recibida · {elapsed}]")
+        if not dashboard_ui:
+            print()
 
 
 def tool_signature(call: dict[str, Any]) -> str:
