@@ -265,9 +265,20 @@ def select_context_messages(messages, max_chars=10000, max_messages=12):
 
 
 def response_token_budget(prompt, configured_limit):
-    """Limit casual answers; preserve more output room for coding tasks."""
-    words = ("código", "codigo", "programa", "función", "funcion", "archivo", "error", "debug", "implementa", "modifica", "crea", "proyecto", "code", "function", "file", "bug", "implement", "project")
-    return min(configured_limit, 768 if any(word in prompt.casefold() for word in words) else 256)
+    """Keep casual replies concise without silently truncating coding tasks."""
+    text = prompt.casefold()
+    coding_terms = (
+        "código", "codigo", "programa", "función", "funcion", "archivo",
+        "archivos", "error", "debug", "depura", "implementa", "modifica",
+        "crea", "construye", "proyecto", "script", "clase", "método",
+        "metodo", "godot", "unreal", "python", "javascript", "typescript",
+        "code", "function", "file", "files", "bug", "implement", "project",
+        "build", "script", "class", "method", "debug",
+    )
+    is_coding_task = any(term in text for term in coding_terms)
+    if is_coding_task:
+        return configured_limit
+    return min(configured_limit, 256)
 
 
 MODEL_PRESETS = {
