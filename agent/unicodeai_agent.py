@@ -1136,12 +1136,19 @@ def main() -> int:
             session["updated_at"] = now_iso()
             save_session(session)
         except Exception as exc:
-            print(color(f"\n  Error: {exc}", "31"))
-            if messages and messages[-1].get("role") == "user":
-                messages.pop()
-            if session["messages"] and session["messages"][-1].get("role") == "user":
-                session["messages"].pop()
+            error_text = f"Error de Nova: {type(exc).__name__}: {exc}"
+            # Keep failures in the conversation; the next prompt must not erase the only
+            # visible diagnostic before the user has a chance to read it.
+            messages.append({"role": "assistant", "content": error_text})
+            session.setdefault("messages", []).append({"role": "assistant", "content": error_text})
+            session.setdefault("activity", []).append("Error: " + str(exc).splitlines()[0][:120])
+            session["activity"] = session["activity"][-30:]
+            session["updated_at"] = now_iso()
             save_session(session)
+            draw_terminal_ui(root, session, messages, max_tokens, temperature,
+                             active_mode, args.context, manager)
+            if not sys.stdout.isatty() or os.environ.get("UNICODEAI_CLASSIC_UI") == "1":
+                print(color("\\n  " + error_text, "31"))
     return 0
 
 if __name__ == "__main__":
